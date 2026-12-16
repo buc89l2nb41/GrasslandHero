@@ -2,7 +2,7 @@
 // 줄기에서 가지, 잔가지로 자라게 한 뒤 가지 끝에 잎 뭉치를 답니다. 종류마다 모양이 다른 두 그루를 번갈아 씁니다. 잎은 leaves.js에서 만듭니다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, COMMON, SOFT_NORMAL, SEE_THROUGH } from './shared.js';
+import { U, COMMON, SOFT_NORMAL, SEE_THROUGH, LITE } from './shared.js';
 import { DETAIL } from './textures.js';
 import { TREES, HOUSES, POIS, rng, TAU, sin, cos, sqrt, hypot, lerp, smooth, max, min, floor, height, pathD, riverD, waterY, edge, town, addSolid } from './world.js';
 import { leafAtlas, canopy, nested, attributes, tierAt, GROW } from './leaves.js';
@@ -154,7 +154,7 @@ function bush(seed) { const R = rng(seed), l = []; for (let i = 0; i < 9; i++) {
 
 export function makeTrees() {
   const group = new THREE.Group(), o = new THREE.Object3D(), sets = [], shed = [], wood = bark(), atlas = [0, 1, 2, 3].map(k => leafAtlas(k, 41 + k)), feather = featherTexture(9, false);
-  const LODS = [0, 1, 2, 3, 4].map(k => (k === 3 ? { rate: 1.5, base: 0.16, end: 94 } : k === 4 ? { rate: 0.75, base: 0.42 } : { rate: 1, base: 0.15 })), mats = LODS.map((l, k) => (k === 4 ? foliage(feather, 0.45, true, false, l) : foliage(atlas[k], 0.7, true, true, l)));
+  const LODS = [0, 1, 2, 3, 4].map(k => (k === 3 ? { rate: 1.5, base: 0.16, end: 94 } : k === 4 ? { rate: 0.75, base: 0.42 } : { rate: 1, base: 0.15 })).map(l => (LITE ? { ...l, rate: l.rate * 1.5 } : l)), mats = LODS.map((l, k) => (k === 4 ? foliage(feather, 0.45, true, false, l) : foliage(atlas[k], 0.7, true, true, l)));
   // 그림자는 거리 단계와 상관없이 늘 같은 판이 만듭니다. 화면에는 그리지 않습니다
   const ghost = map => new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false, ...(map ? { map, alphaTest: 0.45 } : {}) }), ghosts = [ghost(), ghost(), ghost(), ghost(atlas[3]), ghost(feather)];
   const mesh = (g, m, n, shadow) => { const q = new THREE.InstancedMesh(g, m, n); q.castShadow = shadow; q.receiveShadow = true; q.frustumCulled = false; q.count = 0; q.setColorAt(0, new THREE.Color()); group.add(q); return q; };

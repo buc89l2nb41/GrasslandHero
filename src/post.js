@@ -5,13 +5,13 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SUN, U } from './shared.js';
+import { SUN, U, LITE } from './shared.js';
 import { grabUnder } from './water.js';
 
 const vs = 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';
 export function makePost(renderer, scene, camera, sunLight, water) {
   // 장면을 깊이와 함께 그리고, 깊이로 구석의 그늘(AO)을 절반 크기로 계산해 곱합니다.
-  const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
+  const main = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) });
   const half = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), sizeUnder = grabUnder(water, renderer, main);
   const aoMat = new THREE.ShaderMaterial({
     uniforms: { dep: { value: main.depthTexture }, proj: { value: new THREE.Vector4() }, px: { value: new THREE.Vector2() }, sunMap: { value: null }, sunMat: { value: new THREE.Matrix4() }, cam: { value: new THREE.Matrix4() } }, vertexShader: vs, depthTest: false, depthWrite: false,

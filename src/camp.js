@@ -9,10 +9,10 @@ const BARK = 15, STRAW = 16, BURN = 17, CUT = 18, ASH = 19;
 
 // 만든 점들을 마을 재질이 읽는 모양으로 넣습니다. loc 결 방향 좌표, info (값1, 값2, 값3, 씨앗)
 function push(k, { pos, nor, loc, info, tone }, idx, color, mat, matrix = ONE) {
-  const n = idx.length, P = new Float32Array(n * 3), N = new Float32Array(n * 3), L = new Float32Array(n * 3), S = new Float32Array(n * 4), C = new Float32Array(n * 3), D = new Float32Array(n * 4), M = new Float32Array(n).fill(mat), c = new THREE.Color(color);
-  idx.forEach((q, i) => { for (let a = 0; a < 3; a++) { P[i * 3 + a] = pos[q * 3 + a]; N[i * 3 + a] = nor[q * 3 + a]; L[i * 3 + a] = loc[q * 3 + a]; } for (let a = 0; a < 4; a++) S[i * 4 + a] = info[q * 4 + a]; const t = tone ? tone[q] : 1; C[i * 3] = c.r * t; C[i * 3 + 1] = c.g * t; C[i * 3 + 2] = c.b * t; D[i * 4] = D[i * 4 + 1] = 9; if (mat === 1) D[i * 4 + 3] = -1; });
+  const n = pos.length / 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3), L = new Float32Array(n * 3), S = new Float32Array(n * 4), C = new Float32Array(n * 3), D = new Float32Array(n * 4), M = new Float32Array(n).fill(mat), c = new THREE.Color(color);
+  for (let i = 0, q = 0; i < n; i++, q++) { for (let a = 0; a < 3; a++) { P[i * 3 + a] = pos[q * 3 + a]; N[i * 3 + a] = nor[q * 3 + a]; L[i * 3 + a] = loc[q * 3 + a]; } for (let a = 0; a < 4; a++) S[i * 4 + a] = info[q * 4 + a]; const t = tone ? tone[q] : 1; C[i * 3] = c.r * t; C[i * 3 + 1] = c.g * t; C[i * 3 + 2] = c.b * t; D[i * 4] = D[i * 4 + 1] = 9; if (mat === 1) D[i * 4 + 3] = -1; }
   const g = new THREE.BufferGeometry(); for (const [name, a, s] of [['position', P, 3], ['normal', N, 3], ['aLoc', L, 3], ['aSize', S, 4], ['aMat', M, 1], ['color', C, 3], ['aDamp', D, 4]]) g.setAttribute(name, new THREE.BufferAttribute(a, s));
-  g.applyMatrix4(matrix); g.applyMatrix4(k.base); k.list.push(g);
+  g.setIndex([...idx]); g.applyMatrix4(matrix); g.applyMatrix4(k.base); k.list.push(g);
 }
 const normals = (pos, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g.attributes.normal.array; };
 

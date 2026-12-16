@@ -24,6 +24,23 @@ function guess(color) {
   const m = c.s < 0.22 ? (c.l < 0.3 ? 6 : 3) : c.l < 0.35 && h > 190 && h < 260 ? 6 : (h > 14 && h < 46 && c.l < 0.68) || (h > 120 && h < 190) ? 1 : 5;
   guesses.set(color, m); return m;
 }
+// 쓰지 않는 점을 빼고, 면마다 점을 나눠 쓰게 둡니다
+function tidy(geo) {
+  const g = geo.clone(), P = geo.attributes.position, N = geo.attributes.normal, I = geo.index; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+  if (!I) { g.setIndex(Array.from({ length: P.count }, (_, i) => i)); return g; }
+  const to = new Int32Array(P.count).fill(-1), from = [], idx = new Array(I.count); for (let i = 0; i < I.count; i++) { const q = I.getX(i); if (to[q] < 0) { to[q] = from.length; from.push(q); } idx[i] = to[q]; }
+  for (const [k, A] of [['position', P], ['normal', N]]) { const a = new Float32Array(from.length * 3); from.forEach((q, i) => { a[i * 3] = A.getX(q); a[i * 3 + 1] = A.getY(q); a[i * 3 + 2] = A.getZ(q); }); g.setAttribute(k, new THREE.BufferAttribute(a, 3)); }
+  g.setIndex(idx); return g;
+}
+// 눈에 띄지 않을 만큼만 짧은 수로 바꿉니다. 자리(position)는 길 찾기와 시야 검사에 쓰므로 남깁니다
+function slim(g) {
+  const free = function () { this.array = new this.array.constructor(0); }, A = g.attributes;
+  const pack = (k, make) => { const a = A[k], n = a.count, o = make(n); for (let i = 0; i < n; i++) for (let c = 0; c < a.itemSize; c++) o.set(i * 4 + c, a.array[i * a.itemSize + c]); g.setAttribute(k, o.attr); };
+  const half = n => { const u = new Uint16Array(n * 4), attr = new THREE.BufferAttribute(u, 4); attr.isFloat16BufferAttribute = true; return { set: (i, v) => { u[i] = THREE.DataUtils.toHalfFloat(v); }, attr }; }; // Float16BufferAttribute는 배열을 베껴 가므로 직접 표시합니다
+  pack('normal', n => { const u = new Int8Array(n * 4); return { set: (i, v) => { u[i] = Math.round(Math.max(-1, Math.min(1, v)) * 127); }, attr: new THREE.BufferAttribute(u, 4, true) }; });
+  pack('aSize', half); pack('aDamp', half);
+  g.computeBoundingSphere(); g.computeBoundingBox(); for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(free); return g;
+}
 class Kit {
   constructor(seed) { this.list = []; this.R = rng(seed); this.base = new THREE.Matrix4(); }
   at(x, y, z, rot = 0) { this.base.makeRotationY(rot).setPosition(x, y, z); return this; }
@@ -31,8 +48,7 @@ class Kit {
   add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, vary = 0.1, m) { return this.put(geo, color, new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new V3(1, 1, 1)), vary, m); }
   // warp: 집 전체를 조금 기울이고 처지게 하는 함수, tint: 자리마다 때와 그을음을 입히는 함수 (집 안 좌표)
   put(geo, color, matrix, vary = 0.1, m = this.m ?? guess(color)) {
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    const g = tidy(geo);
     { // 조각 자신의 좌표를 긴 쪽이 x가 되게 적어 둡니다. 조각마다 무늬가 겹치지 않게 조금씩 밉니다
       g.computeBoundingBox(); const b = g.boundingBox, s = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z], o = [0, 1, 2].sort((i, j) => s[j] - s[i]), p = g.attributes.position.array, l = new Float32Array(p.length), q = this.R(), mid = b.getCenter(new V3()).toArray(), box = geo.type === 'BoxGeometry', z = new Float32Array(p.length / 3 * 4);
       for (let i = 0, j = 0; i < p.length; i += 3, j += 4) { for (let a = 0; a < 3; a++) { l[i + a] = p[i + o[a]] - mid[o[a]]; z[j + a] = box || a === 0 ? s[o[a]] / 2 : 50; } z[j + 3] = q; } // 둥근 조각은 양 끝만 닳습니다
@@ -56,7 +72,7 @@ class Kit {
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, v.x, v.y, v.z); if (leafy) { const s = r * (1.12 + 0.20 * sin(v.x * 8 + q) * sin(v.y * 9 + q) + 0.16 * sin(v.z * 13 + q * 2)); p.setXYZ(i, v.x * s, v.y * s, v.z * s); } } // 잎 뭉치는 울퉁불퉁하게
     return this.add(g, color, x, y, z, 0, 0, 0, 0.1, leafy ? 9 : 0);
   }
-  mesh(mat) { const m = new THREE.Mesh(mergeGeometries(this.list), mat); m.castShadow = m.receiveShadow = true; return m; }
+  mesh(mat) { const m = new THREE.Mesh(slim(mergeGeometries(this.list)), mat); this.list = []; m.castShadow = m.receiveShadow = true; return m; }
 }
 const C = { wall: 0xf0e2c4, timber: 0x6a4630, stone: 0xa39c8d, dark: 0x4a3324, glass: 0x34506b, door: 0x7d4a2a, gold: 0xe0aa3e, iron: 0x3b3d42 };
 

@@ -1,16 +1,16 @@
 // 초원: MapSmith의 풀·꽃 밀도 지도를 따라 아홉 가지 식물을 심습니다.
 // 칸(청크)은 카메라가 다가오면 심고 멀어지면 지웁니다. 거리에 따라 포기 수와 잎의 세밀함을 줄입니다.
 import * as THREE from 'three';
-import { U, COMMON } from './shared.js';
+import { U, COMMON, LITE } from './shared.js';
 import { height, pathD, riverD, waterY, openness, mask, edge, fbm, noise, rng, smooth, HOUSES, TAU, sin, cos, sqrt, hypot, abs, max, min, floor, onBridge, onDock, trodden, lerp, clamp, paved, town } from './world.js';
 
 const CELL = 16, FAR = 118, PER_M2 = 24;
 
 // 풀 한 포기: 한 뿌리에서 넓고 뾰족한 잎이 부채처럼 펼쳐집니다. 안쪽 잎은 길고 곧게, 바깥 잎은 짧고 비스듬하게
 // aT는 뿌리(0)에서 끝(1), aSide = 너비 방향 x·z, 접혀 올라간 높이, 잎마다 다른 밝기. broad 장은 가운데가 접힌 넓은 잎, thin 장은 가는 잎
-const CUTS = [0, 0.26, 0.54, 0.8, 1], WIDTH = [0.46, 0.92, 1, 0.64]; // 잎을 나누는 자리와 그곳의 너비: 가운데가 가장 넓은 창끝 모양
+const SHAPE = { 4: [[0, 0.26, 0.54, 0.8, 1], [0.46, 0.92, 1, 0.64]], 2: [[0, 0.5, 1], [0.66, 1]] }; // 잎을 나누는 자리와 그곳의 너비: 가운데가 가장 넓은 창끝 모양
 function tuft(broad, thin, segs, seed) {
-  const R = rng(seed), pos = [], side = [], t = [], idx = [], n = broad + thin;
+  const [CUTS, WIDTH] = SHAPE[segs] ?? SHAPE[4], R = rng(seed), pos = [], side = [], t = [], idx = [], n = broad + thin;
   for (let b = 0; b < n; b++) {
     const B = b < broad, out = B ? (b + 0.5) / broad : R(), f = b * 2.4 + (R() - 0.5) * 0.7, r = 0.015 + 0.055 * out, x = cos(f) * r, z = sin(f) * r;
     const lean = B ? 0.10 + 0.62 * out + 0.14 * (R() - 0.5) : 0.1 + 0.45 * R(), h = (B ? 1.04 - 0.42 * out : 0.95 - 0.3 * out) * (0.86 + 0.28 * R());
@@ -198,7 +198,7 @@ const SPECIES = [
 
 export function makeMeadow() {
   const group = new THREE.Group(); group.name = 'meadow';
-  const geos = [tuft(10, 3, 4, 5), tuft(10, 3, 1, 5)], plants = SPECIES.map(s => s.make());
+  const geos = [tuft(10, 3, LITE ? 2 : 4, 5), tuft(10, 3, 1, 5)], plants = SPECIES.map(s => s.make());
   const share = src => {
     const o = { position: new THREE.Float32BufferAttribute(src.pos, 3), aT: new THREE.Float32BufferAttribute(src.t, 1) };
     if (src.side) o.aSide = new THREE.Float32BufferAttribute(src.side, 4); else o.aC = new THREE.Float32BufferAttribute(src.c, 4);
@@ -210,7 +210,7 @@ export function makeMeadow() {
     if (col) g.setAttribute('aCol', col); g.setIndex(s.i); g.setAttribute('aPos', a); g.setAttribute('aRnd', b); g.instanceCount = n; g.boundingSphere = sphere; return g;
   };
   const inst = (l, n) => new THREE.InstancedBufferAttribute(new Float32Array(l), n);
-  function plantChunk(i, j) {
+  function* plantChunk(i, j) {
     const cx = i * CELL, cz = j * CELL, mx = cx + CELL / 2, mz = cz + CELL / 2, c = { x: mx, z: mz, y: 0, n: 0, mesh: null, pl: [] };
     if (edge(mx, mz) < -2) return c;
     const R = rng(((i + 500) * 7919 + (j + 500) * 104729) | 0), P = [], Q = [], S = SPECIES.map(() => ({ p: [], q: [], c: [] }));
@@ -231,7 +231,7 @@ export function makeMeadow() {
     };
     const n = floor(CELL * CELL * PER_M2);
     for (let k = 0; k < n; k++) {
-      const x = cx + R() * CELL, z = cz + R() * CELL, lump = noise(x * 1.55 + 40, z * 1.55 + 9) * 0.7 + noise(x * 0.45, z * 0.45 + 70) * 0.3; if (R() > 0.16 + smooth(0.31, 0.55, lump)) continue; const s = spot(x, z); if (!s) continue; // 포기로 뭉치고 사이는 흙이 보입니다
+      if (k % 64 === 63) yield; const x = cx + R() * CELL, z = cz + R() * CELL, lump = noise(x * 1.55 + 40, z * 1.55 + 9) * 0.7 + noise(x * 0.45, z * 0.45 + 70) * 0.3; if (R() > 0.16 + smooth(0.31, 0.55, lump)) continue; const s = spot(x, z); if (!s) continue; // 포기로 뭉치고 사이는 흙이 보입니다
       const open = openness(x, z); if (R() > 0.22 + 0.78 * smooth(0.5, 0.82, open)) continue; // 나무 밑은 성기게
       const tall = fbm(x * 0.05 + 31, z * 0.05 + 7, 2), g = mask(x, z, 0);
       let h = lerp(0.27, 0.44, smooth(0.4, 0.75, tall)) * lerp(0.62, 1.30, smooth(0.3, 0.75, lump)) * (0.75 + 0.45 * R()) * lerp(0.85, 1.05, smooth(0.2, 0.75, g)); // 짧고 고른 풀밭
@@ -240,7 +240,7 @@ export function makeMeadow() {
     }
     const m = floor(CELL * CELL * 4.2);
     for (let k = 0; k < m; k++) {
-      const x = cx + R() * CELL, z = cz + R() * CELL, f = mask(x, z, 1), patch = fbm(x * 0.07 + 70, z * 0.07 + 15, 3) + 0.17 * smooth(7, 2.5, pathD(x, z)) * smooth(0, 8, z) * smooth(60, 40, hypot(x, z - 20));
+      if (k % 48 === 47) yield; const x = cx + R() * CELL, z = cz + R() * CELL, f = mask(x, z, 1), patch = fbm(x * 0.07 + 70, z * 0.07 + 15, 3) + 0.17 * smooth(7, 2.5, pathD(x, z)) * smooth(0, 8, z) * smooth(60, 40, hypot(x, z - 20));
       // 꽃밭은 밀도 지도와 무늬가 겹치는 곳에 모이고, 이삭풀과 넓은잎은 그 사이를 채웁니다.
       let kind = -1; const bank = dry ? 0 : smooth(20, 14.5, riverD(x, z)) * smooth(0.42, 0.58, noise(x * 0.5 + 11, z * 0.5 + 4)); // 물가에는 이삭, 별꽃, 들꽃, 둥근 잎이 모입니다
       if (R() < bank * 0.5) kind = [4, 4, 4, 6, 6, 0, 7][floor(R() * 7)];
@@ -251,33 +251,38 @@ export function makeMeadow() {
       const s = spot(x, z); if (!s) continue; const K = SPECIES[kind], T = S[kind], col = K.cols[R() < 0.7 ? 0 : floor(R() * K.cols.length)];
       T.p.push(x, s.y - 0.02, z, (K.h[0] + K.h[1] * R()) * 0.78 * lerp(0.62, 1, smooth(1.3, 3.4, s.pd))); T.q.push(R() * TAU, R(), R(), openness(x, z)); T.c.push(...col);
     }
-    if (!P.length) return c;
+    if (!P.length) return c; yield;
     const sphere = new THREE.Sphere(new THREE.Vector3(mx, (lo + hi) / 2, mz), hypot(CELL * 0.72, (hi - lo) / 2 + 1) + 0.6), a = inst(P, 4), b = inst(Q, 4);
     sortByRank(a.array, b.array); // 멀면 앞부분만 그려도 되게 남는 순위로 정렬
+    yield;
     c.n = P.length / 4; c.g = gs.map(q => build(q, a, b, c.n, sphere)); c.mesh = new THREE.Mesh(c.g[0], mat); c.mesh.receiveShadow = true; group.add(c.mesh);
     S.forEach((T, k) => { if (!T.p.length) return; const q = new THREE.Mesh(build(ps[k], inst(T.p, 4), inst(T.q, 4), T.p.length / 4, sphere, inst(T.c, 3)), pmat); q.receiveShadow = true; q.userData.far = k > 3 ? 62 : 94; group.add(q); c.pl.push(q); c.f = (c.f ?? 0) + T.p.length / 4; });
     stat.total += c.n; stat.flowers += c.f ?? 0;
     return c;
   }
   const drop = c => { for (const g of c.g ?? []) g.dispose(); if (c.mesh) group.remove(c.mesh); for (const q of c.pl) { q.geometry.dispose(); group.remove(q); } stat.total -= c.n; stat.flowers -= c.f ?? 0; };
-  const want = []; let ox = 1e9, oz = 1e9;
-  // budget: 이번에 심을 수 있는 칸 수. 시작할 때는 전부, 노는 동안은 한 프레임에 한 칸
+  const want = []; let ox = 1e9, oz = 1e9, job = null;
+  // budget: 이번에 심을 수 있는 칸 수. 시작할 때는 전부, 노는 동안은 한 프레임에 2.5ms씩만 이어서 심습니다. 한 번에 한 칸을 다 심으면 걸을 때 화면이 멈칫합니다
   group.lod = (cam, budget = 1) => {
     if (hypot(cam.x - ox, cam.z - oz) > 5) {
       ox = cam.x; oz = cam.z; want.length = 0; const r = Math.ceil(FAR / CELL) + 1, ci = floor(cam.x / CELL), cj = floor(cam.z / CELL);
-      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) { const d = hypot((i + 0.5) * CELL - cam.x, (j + 0.5) * CELL - cam.z) - CELL * 0.71; if (d < FAR && !chunks.has(i + ',' + j)) want.push([d, i, j]); }
+      for (let i = ci - r; i <= ci + r; i++) for (let j = cj - r; j <= cj + r; j++) { const d = hypot((i + 0.5) * CELL - cam.x, (j + 0.5) * CELL - cam.z) - CELL * 0.71; if (d < FAR && !chunks.has(i + ',' + j) && job?.key !== i + ',' + j) want.push([d, i, j]); }
       want.sort((a, b) => b[0] - a[0]);
       for (const [k, c] of chunks) if (hypot(c.x - cam.x, c.z - cam.z) > FAR + 45) { drop(c); chunks.delete(k); }
     }
-    for (let k = 0; k < budget && want.length; k++) { const [, i, j] = want.pop(); chunks.set(i + ',' + j, plantChunk(i, j)); }
+    const end = budget > 1 ? Infinity : performance.now() + 2.5;
+    for (let k = 0; k < budget && (job || want.length);) {
+      if (!job) { const [, i, j] = want.pop(); job = { key: i + ',' + j, run: plantChunk(i, j) }; }
+      const r = job.run.next(); if (r.done) { chunks.set(job.key, r.value); job = null; k++; } else if (performance.now() > end) break;
+    }
     for (const c of chunks.values()) {
       if (!c.mesh) continue; const d = max(0, hypot(c.x - cam.x, c.z - cam.z) - CELL * 0.71);
       c.mesh.visible = d < FAR; for (const q of c.pl) q.visible = d < q.userData.far; if (!c.mesh.visible) continue;
-      const g = c.g[d < 18 ? 0 : 1];
+      const g = c.g[d < (LITE ? 8 : 18) ? 0 : 1];
       g.instanceCount = Math.ceil(c.n * min(1, lerp(1.1, 0.09, smooth(9, 66, d)) + 0.02));
       if (c.mesh.geometry !== g) c.mesh.geometry = g;
     }
-    return want.length;
+    return want.length + (job ? 1 : 0);
   };
   group.userData = stat;
   return group;

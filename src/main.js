@@ -1,6 +1,6 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
-import { U, SUN } from './shared.js';
+import { U, SUN, LITE } from './shared.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
 import { makeGround, makeRocks, makePebbles, makeWater } from './terrain.js';
@@ -53,13 +53,13 @@ function updateLamps(real) {
 }
 function flare(x, y, z, power, color = 0xffd9a0) { if (power < flash.intensity * 0.8) return; flash.position.set(x, y, z); flash.color.set(color); flash.intensity = power; }
 sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 190 });
-const SM = matchMedia('(pointer: fine)').matches ? 3072 : 1536; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
+const SM = LITE ? 1536 : 3072; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
 scene.add(sun, sun.target, hemi);
 
 let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving;
 const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
-const game = { kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: 1, spawnT: 0, started: false, freeze: false };
+const game = { kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: LITE ? 0.85 : 1, spawnT: 0, started: false, freeze: false };
 
 async function build() {
   const body = loadHeroBody(renderer).then(() => loadFolk(renderer)); body.catch(() => {}); // 다른 준비를 하는 동안 같이 받습니다
@@ -499,11 +499,25 @@ function frame(real) {
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 
     const w = village.userData.wheel.position; parts.emit(w.x + (Math.random() - 0.5), w.y - 1.3, w.z + 1.5 - Math.random() * 3, { kind: 1, col: [0.95, 0.98, 1], a: 0.5, size: 0.35, grow: 1.2, life: 0.7, vy: 0.9 }); }
   updateLamps(real); updateCamera(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
-  game.hurt = max(0, game.hurt - real * 1.4); water.reflect(camera); post.render(game.hurt, cam.punch); overlay(real);
+  game.hurt = max(0, game.hurt - real * 1.4); if (LITE) { const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = cap === 30 || beat++ % 2 === 0; } else water.reflect(camera); post.render(game.hurt, cam.punch); overlay(real);
 }
-let last = 0, slow = 0, fps = 60;
-function loop(now) { requestAnimationFrame(loop); const raw = (now - last) / 1000; last = now; if (game.pause) return; frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
-  if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += raw; if (slow > 3) { slow = 0; const q = game.quality; if (fps < 42 && q > 0.55) game.quality = max(0.55, q * 0.86); else if (fps > 57 && q < 1) game.quality = min(1, q * 1.06); if (q !== game.quality) resize(); } }
+let last = 0, slow = 0, fps = 60, beat = 0, cap = LITE ? 60 : 0, tick = 0, gaps = [], roof = LITE ? 0.85 : 1, good = 0, bad = 0; // cap 1초에 그릴 장수의 한도, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다)
+function loop(now) {
+  requestAnimationFrame(loop); gaps.push(now - tick); tick = now;
+  if (cap && now - last < 1000 / cap - 4) return; // 120Hz 휴대폰에서 두 배로 그려 뜨거워지지 않게
+  const raw = (now - last) / 1000; last = now; if (game.pause) return; frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
+  if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); if (slow > 3) { slow = 0; tune(); }
+}
+// 3초마다 화질을 맞춥니다. 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다
+function tune() {
+  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = LITE ? 0.6 : 0.55; let to = q;
+  if (fps < goal * (LITE ? 0.85 : 0.7)) { good = 0; bad++; } else { bad = 0; good = fps > goal * 0.95 ? good + 1 : 0; }
+  if (bad >= 2 || fps < goal * 0.6) { bad = 0; if (q > low) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (cap === 60) { cap = 30; fps = 30; roof = to = 0.8; } } // 그래도 버거우면 1초에 30장으로 고르게
+  else if (good >= 4 && q < roof) { good = 0; to = min(roof, q * 1.06); }
+  gaps.length = 0; game.cap = cap; if (to !== q) { game.quality = to; resize(); }
+}
+// 휴대폰이 다른 앱을 쓰는 사이 그래픽 메모리를 거둬 가면 그림이 되살아나지 않으므로 새로 엽니다
+$('view').addEventListener('webglcontextlost', () => { game.pause = true; const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, 500); });
 
 // ---------- 화면 글자 ----------
 function hud() {

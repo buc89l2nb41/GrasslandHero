@@ -1,7 +1,7 @@
 // 땅, 바위, 강과 호수
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, COMMON, gloss } from './shared.js';
+import { U, COMMON, gloss, LITE } from './shared.js';
 import { waterMaterial } from './water.js';
 import { makeFountain, POOL_Y } from './fountain.js';
 import { DETAIL } from './textures.js';
@@ -192,7 +192,7 @@ const c3 = new THREE.Vector3();
 export function makeRocks() {
   const group = new THREE.Group(), mat = rockMaterial(), o = new THREE.Object3D(), c = new THREE.Color();
   for (let v = 0; v < 12; v++) { // 큰 바위 4종, 작은 바위 4종, 물가의 납작한 돌 4종
-    const size = v >> 2, big = size === 0, kind = v % 4, R = rng(40 + kind * 9), cuts = [], g = mergeVertices(new THREE.IcosahedronGeometry(1, [11, 4, 2][size]).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = [];
+    const size = v >> 2, big = size === 0, kind = v % 4, R = rng(40 + kind * 9), cuts = [], g = mergeVertices(new THREE.IcosahedronGeometry(1, (LITE ? [7, 3, 2] : [11, 4, 2])[size]).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = [];
     for (let i = 0; i < 13; i++) { const h = 1 - 2 * (i + 0.5) / 13, a = i * 2.4 + R() * 0.9, s = Math.sqrt(1 - h * h); cuts.push(new THREE.Vector3(Math.cos(a) * s, h + (R() - 0.5) * 0.3, sin(a) * s).normalize().divideScalar(0.62 + 0.36 * R())); }
     const d = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
@@ -230,8 +230,11 @@ export function makeWater(renderer, scene, hide) {
   g.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1));
   g.setAttribute('aRiv', new THREE.Float32BufferAttribute(riv, 4));
   g.setIndex(idx);
-  const rt = new THREE.WebGLRenderTarget(960, 540, { type: THREE.HalfFloatType, samples: 2 });
+  const rt = new THREE.WebGLRenderTarget(LITE ? 576 : 960, LITE ? 324 : 540, { type: THREE.HalfFloatType, samples: LITE ? 0 : 2 });
   const texM = new THREE.Matrix4();
+  // 물이 있는 자리를 12m 칸으로 묶어 두고, 화면에 들어오는 칸이 있는지 봅니다
+  const spots = new Map(); for (let i = 0; i < pos.length; i += 3) { const k = Math.floor(pos[i] / 12) + ',' + Math.floor(pos[i + 2] / 12); if (!spots.has(k)) spots.set(k, new THREE.Sphere(new THREE.Vector3((Math.floor(pos[i] / 12) + 0.5) * 12, pos[i + 1], (Math.floor(pos[i + 2] / 12) + 0.5) * 12), 9.5)); }
+  const cells = [...spots.values()], view = new THREE.Frustum(), vm = new THREE.Matrix4(); let turn = 1; const FADE = LITE ? [42, 58] : [75, 95]; // 강이 이만큼 멀면 하늘만 비춥니다
   const mat = waterMaterial(rt.texture, texM);
   const water = new THREE.Mesh(g, mat); water.frustumCulled = false; water.renderOrder = 2; water.name = 'water'; const pool = makeFountain(mat.uniforms); water.add(pool);
 
@@ -243,7 +246,9 @@ export function makeWater(renderer, scene, hide) {
     let best = 1e9, h = LAKE; for (const r of RIVER) { const d = hypot(r.x - cp.x - dir.x * 11, r.z - cp.z - dir.z * 11); if (d < best) { best = d; h = r.y; } }
     // 분수 가까이에서는 거울을 분수의 수면에 맞추고, 멀어지면 강으로 되돌립니다. 바뀌는 순간에는 둘 다 하늘만 비춥니다
     const fd = hypot(cp.x - PLAZA.x, cp.z - PLAZA.z), near = fd < 13, seen = pool.userData.seen; seen.value = near ? (1 - smooth(9.5, 13, fd)) * smooth(0.05, 0.4, cp.y - POOL_Y) : 0;
-    mat.uniforms.seen.value = near ? 0 : (1 - smooth(75, 95, best)) * smooth(13, 17, fd); if (near) h = POOL_Y; else if (best > 95) return;
+    mat.uniforms.seen.value = near ? 0 : (1 - smooth(FADE[0], FADE[1], best)) * smooth(13, 17, fd); if (near) h = POOL_Y; else if (best > FADE[1]) return;
+    vm.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix); view.setFromProjectionMatrix(vm); if (!near && !cells.some(c => view.intersectsSphere(c))) return;
+    if (LITE && turn++ % 2) return; // 휴대폰에서는 두 프레임에 한 번
     vcam.position.set(cp.x, 2 * h - cp.y, cp.z);
     look.copy(dir); look.y *= -1; look.add(vcam.position);
     vcam.up.set(0, 1, 0).transformDirection(camera.matrixWorld); vcam.up.x *= -1; vcam.up.z *= -1;

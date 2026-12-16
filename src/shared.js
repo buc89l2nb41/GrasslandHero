@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { rng } from './world.js';
 import { DETAIL, TEX } from './textures.js';
 
+// 휴대폰·태블릿: 오래 켜 두면 뜨거워져 느려지므로 그리는 양을 줄입니다
+export const LITE = !matchMedia('(pointer: fine)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 export const SUN = new THREE.Vector3(-0.72, 0.56, -0.42).normalize();
 
 function noiseTexture() {
