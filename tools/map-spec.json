@@ -1,0 +1,13 @@
+{
+  "name": "grassland_hero",
+  "res": 253,
+  "cell": 1.5,
+  "terrain": { "height": 46, "scale": 1.15, "octaves": 6, "warp": 0.7, "basin": 0.85, "rim": 0.95, "plateau": 0.1, "hills": 0.4 },
+  "erosion": { "droplets": 1.6, "strength": 0.55, "thermal": 0.7 },
+  "water": { "level": 0.16, "river": true },
+  "pois": { "tower": 1, "cave": 1, "shore": 1, "camp": 3 },
+  "road": { "width": 3, "maxGrade": 0.14 },
+  "scatter": { "forest": 0.42, "spacing": 5.5, "rocks": 0.7 },
+  "detail": { "grass": 1, "flowers": 0.9, "spacing": 1 },
+  "budget": { "instances": 9000, "detail": 300000, "tris": 2000000 }
+}

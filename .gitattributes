@@ -1,0 +1,5 @@
+* text=auto
+*.glb binary
+*.bin binary
+*.wasm binary
+*.png binary

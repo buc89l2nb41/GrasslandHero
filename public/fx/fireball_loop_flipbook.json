@@ -1,0 +1,28 @@
+{
+  "format": "fxsmith-flipbook/1",
+  "name": "fireball_loop",
+  "image": "fireball_loop_flipbook.png",
+  "source": "fireball_loop.fxs.json",
+  "frames": 24,
+  "cols": 8,
+  "rows": 4,
+  "cell": 256,
+  "atlasWidth": 2048,
+  "atlasHeight": 1024,
+  "order": "row-major, top-left first",
+  "duration": 0.8,
+  "fps": 30,
+  "loop": true,
+  "profile": "auto",
+  "alpha": "straight",
+  "suggestedBlend": "additive",
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "worldUnitsPerCell": 2,
+  "seed": 2,
+  "simHash": "03ede11cb4bd0ddf",
+  "pixelHash": "1d65648231e00ef5",
+  "peakParticles": 58
+}

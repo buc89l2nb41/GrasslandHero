@@ -1,0 +1,516 @@
+{
+  "format": "fxsmith/10",
+  "name": "bolt_hit",
+  "seed": 4,
+  "duration": 0.5,
+  "loop": false,
+  "frames": 16,
+  "cell": 256,
+  "glow": 0.6,
+  "exposure": 1,
+  "tonemap": true,
+  "profile": "auto",
+  "haze": 1,
+  "live": false,
+  "camYaw": 0,
+  "camPitch": 0,
+  "camFov": 0,
+  "pixel": 0,
+  "pixelColors": 6,
+  "pixelPalette": [],
+  "pixelOutline": true,
+  "layers": [
+    {
+      "name": "hit.core",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "burst",
+      "count": 1,
+      "rate": 20,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "pathX": 0,
+      "pathY": 0,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.09,
+        0.09
+      ],
+      "emitShape": "point",
+      "emitPlane": "xy",
+      "emitRadius": 0,
+      "angle": 90,
+      "spread": 360,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        0,
+        0
+      ],
+      "drag": 0,
+      "gravity": 0,
+      "noiseAmp": 0,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0,
+      "turbSize": 0.44999999999999996,
+      "turbSpeed": 1,
+      "flow": [],
+      "size": [
+        0.5625,
+        0.5625
+      ],
+      "sizeCurve": [
+        [
+          0,
+          0.5
+        ],
+        [
+          0.25,
+          1
+        ],
+        [
+          1,
+          1.15
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#ffffff",
+          1
+        ],
+        [
+          1,
+          "#87a2f2",
+          1
+        ]
+      ],
+      "intensity": 3,
+      "hardness": 3.2,
+      "type": "flash"
+    },
+    {
+      "name": "sparks.shards",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "burst",
+      "count": 5,
+      "rate": 20,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "pathX": 0,
+      "pathY": 0,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.09,
+        0.13
+      ],
+      "emitShape": "point",
+      "emitPlane": "xy",
+      "emitRadius": 0,
+      "angle": 90,
+      "spread": 360,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        4.5,
+        6.75
+      ],
+      "drag": 9,
+      "gravity": 0,
+      "noiseAmp": 0,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0,
+      "turbSize": 0.44999999999999996,
+      "turbSpeed": 1,
+      "flow": [],
+      "size": [
+        0.75,
+        0.75
+      ],
+      "sizeCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#ffffff",
+          1
+        ],
+        [
+          1,
+          "#799ef0",
+          1
+        ]
+      ],
+      "intensity": 3,
+      "stretch": 0.075,
+      "width": 0.056249999999999994,
+      "type": "sparks"
+    },
+    {
+      "name": "sparks.sparks",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "burst",
+      "count": 26,
+      "rate": 20,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "pathX": 0,
+      "pathY": 0,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.12,
+        0.3
+      ],
+      "emitShape": "point",
+      "emitPlane": "xy",
+      "emitRadius": 0,
+      "angle": 90,
+      "spread": 360,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        2.625,
+        6
+      ],
+      "drag": 7,
+      "gravity": -1.875,
+      "noiseAmp": 0,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0,
+      "turbSize": 0.44999999999999996,
+      "turbSpeed": 1,
+      "flow": [],
+      "size": [
+        0.75,
+        0.75
+      ],
+      "sizeCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          0.6,
+          0.8
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#cdd3fa",
+          1
+        ],
+        [
+          0.5,
+          "#5386ec",
+          1
+        ],
+        [
+          1,
+          "#31a6e8",
+          1
+        ]
+      ],
+      "intensity": 2.4,
+      "stretch": 0.05,
+      "width": 0.028499999999999998,
+      "type": "sparks"
+    },
+    {
+      "name": "arcs.arcs",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "stream",
+      "count": 1,
+      "rate": 34,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": 0,
+      "z": 0,
+      "pathX": 0,
+      "pathY": 0,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.12,
+        0.2
+      ],
+      "emitShape": "point",
+      "emitPlane": "xy",
+      "emitRadius": 0,
+      "angle": 90,
+      "spread": 360,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        0,
+        0
+      ],
+      "drag": 0,
+      "gravity": 0,
+      "noiseAmp": 0,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0,
+      "turbSize": 0.44999999999999996,
+      "turbSpeed": 1,
+      "flow": [],
+      "size": [
+        0.375,
+        0.375
+      ],
+      "sizeCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#ffffff",
+          1
+        ],
+        [
+          1,
+          "#8fb8ff",
+          1
+        ]
+      ],
+      "intensity": 2.4,
+      "gen": "bolt",
+      "primitive": "line",
+      "look": "glow",
+      "width": 0.013499999999999998,
+      "glowWidth": 5,
+      "hardness": 2.5,
+      "type": "gen",
+      "endX": 0,
+      "endY": -0.6000000000000001,
+      "endSpread": 0.11249999999999999,
+      "radial": 0.41250000000000003,
+      "jagged": 0.28,
+      "depth": 5,
+      "branches": 0.15,
+      "branchLen": 0.45,
+      "flicker": 0,
+      "reshape": false,
+      "grow": 0.35
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": "hit",
+        "type": "part",
+        "part": "impact_flash",
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "sparks",
+        "type": "part",
+        "part": "hit_sparks",
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "arcs",
+        "type": "part",
+        "part": "lightning_web",
+        "set": {
+          "arcs.rate": 34,
+          "arcs.width": 0.018
+        },
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "blue",
+        "type": "recolor",
+        "hue": -175,
+        "saturation": 0.8,
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "small",
+        "type": "transform",
+        "x": 0,
+        "y": 0,
+        "scale": 0.75,
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "out",
+        "type": "output",
+        "name": "bolt_hit",
+        "duration": 0.5,
+        "frames": 16,
+        "glow": 0.6,
+        "seed": 4,
+        "live": false,
+        "pos": [
+          40,
+          40
+        ]
+      }
+    ],
+    "edges": [
+      [
+        "hit",
+        "blue"
+      ],
+      [
+        "sparks",
+        "blue"
+      ],
+      [
+        "blue",
+        "small"
+      ],
+      [
+        "arcs",
+        "small"
+      ],
+      [
+        "small",
+        "out"
+      ]
+    ],
+    "format": "fxsmith-graph/1"
+  }
+}

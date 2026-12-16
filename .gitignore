@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vercel/
+.env
+.env.*
+*.log
+
+# MakerHub 대화 기록과 작업 중 백업 (공개하지 않음)
+.makerhub/
+exports/
+inbox/

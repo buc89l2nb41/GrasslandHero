@@ -1,0 +1,253 @@
+{
+  "format": 1,
+  "tool": "MapSmith",
+  "name": "grassland_hero",
+  "hash": "fcd38a79",
+  "spec": {
+    "format": 1,
+    "name": "grassland_hero",
+    "seed": 99,
+    "res": 253,
+    "cell": 1.5,
+    "terrain": {
+      "height": 46,
+      "scale": 1.15,
+      "octaves": 6,
+      "warp": 0.7,
+      "basin": 0.85,
+      "rim": 0.95,
+      "plateau": 0.1,
+      "hills": 0.4
+    },
+    "erosion": {
+      "droplets": 1.6,
+      "strength": 0.55,
+      "thermal": 0.7
+    },
+    "water": {
+      "level": 0.16,
+      "river": true
+    },
+    "pois": {
+      "tower": 1,
+      "cave": 1,
+      "shore": 1,
+      "camp": 3
+    },
+    "road": {
+      "width": 3,
+      "maxGrade": 0.14
+    },
+    "scatter": {
+      "forest": 0.42,
+      "spacing": 5.5,
+      "rocks": 0.7
+    },
+    "detail": {
+      "grass": 1,
+      "flowers": 0.9,
+      "spacing": 1
+    },
+    "budget": {
+      "instances": 9000,
+      "tris": 2000000,
+      "detail": 300000
+    }
+  },
+  "size_m": 378,
+  "resolution": 253,
+  "cell_m": 1.5,
+  "heightRange_m": [
+    0,
+    67
+  ],
+  "waterLevel_m": 7.36,
+  "splatChannels": [
+    "grass",
+    "rock",
+    "path",
+    "sand"
+  ],
+  "detail": {
+    "file": "detail.bin",
+    "densityFile": "detail_density.png",
+    "densityChannels": [
+      "grass",
+      "flower"
+    ],
+    "record": [
+      "x",
+      "y",
+      "z",
+      "yawDeg",
+      "scale",
+      "type"
+    ],
+    "stride": 6,
+    "littleEndianFloat32": true,
+    "types": [
+      "grass",
+      "flower"
+    ],
+    "count": 51196,
+    "spacing_m": 1,
+    "meshes": "prop_kit.glb (SM_MS_grass, SM_MS_flower)"
+  },
+  "glb": {
+    "terrainStep": 1,
+    "tris": 174734,
+    "meshes": 22,
+    "propsTris": 47726
+  },
+  "unreal": {
+    "resolution": 253,
+    "quadsPerSection": 63,
+    "sectionsPerComponent": 1,
+    "components": 4,
+    "scaleXY_cm": 150,
+    "scaleZ": 13.0861,
+    "location_cm": [
+      -18900,
+      -18900,
+      3350.05
+    ],
+    "note": "Import heightmap.png with these values. Placement x,y,z are metres from map centre (X east, Y north, Z up); UE uses cm and Y south, so ue = (x*100, -y*100, z*100)."
+  },
+  "generateMs": 780.3,
+  "timings": {
+    "base": 183.6,
+    "erosion": 286.3,
+    "thermal": 22.7,
+    "river": 11.3,
+    "pois": 15.9,
+    "roads": 74.2,
+    "splat": 122,
+    "scatter": 8.2,
+    "detail": 56.1
+  },
+  "checks": {
+    "ok": true,
+    "passed": 10,
+    "total": 10,
+    "items": [
+      {
+        "id": "walkable",
+        "label": "걸을 수 있는 땅 (경사 35° 이하)",
+        "value": 74.9,
+        "limit": "≥ 60",
+        "pass": true,
+        "unit": "%"
+      },
+      {
+        "id": "reach",
+        "label": "마을에서 걸어서 닿는 장소",
+        "value": 6,
+        "limit": "6개 전부",
+        "pass": true,
+        "unit": "개",
+        "routes": [
+          {
+            "to": "tower1",
+            "label": "탑",
+            "ok": true,
+            "metres": 165.1
+          },
+          {
+            "to": "cave1",
+            "label": "동굴",
+            "ok": true,
+            "metres": 149.2
+          },
+          {
+            "to": "shore1",
+            "label": "호숫가",
+            "ok": true,
+            "metres": 232.3
+          },
+          {
+            "to": "camp1",
+            "label": "야영지",
+            "ok": true,
+            "metres": 149.7
+          },
+          {
+            "to": "camp2",
+            "label": "야영지",
+            "ok": true,
+            "metres": 244.3
+          },
+          {
+            "to": "camp3",
+            "label": "야영지",
+            "ok": true,
+            "metres": 85.2
+          }
+        ]
+      },
+      {
+        "id": "road_grade",
+        "label": "길 최대 경사",
+        "value": 9,
+        "limit": "≤ 12",
+        "pass": true,
+        "unit": "°"
+      },
+      {
+        "id": "poi_flat",
+        "label": "장소 자리 최대 경사",
+        "value": 0,
+        "limit": "≤ 6",
+        "pass": true,
+        "unit": "°"
+      },
+      {
+        "id": "road_clear",
+        "label": "길을 막는 나무·바위",
+        "value": 0,
+        "limit": "0",
+        "pass": true,
+        "unit": "개"
+      },
+      {
+        "id": "detail",
+        "label": "풀·꽃 (길·물 위 0개)",
+        "value": 51196,
+        "limit": "≤ 300000, 길·물 위 0",
+        "pass": true,
+        "unit": "개"
+      },
+      {
+        "id": "enclosed",
+        "label": "맵 가장자리가 막힌 비율",
+        "value": 100,
+        "limit": "≥ 90",
+        "pass": true,
+        "unit": "%"
+      },
+      {
+        "id": "water_ratio",
+        "label": "물 비율",
+        "value": 4.6,
+        "limit": "1 ~ 30",
+        "pass": true,
+        "unit": "%"
+      },
+      {
+        "id": "instances",
+        "label": "나무·바위 인스턴스",
+        "value": 1330,
+        "limit": "≤ 9000",
+        "pass": true,
+        "unit": "개"
+      },
+      {
+        "id": "tris",
+        "label": "삼각형 (지형 1칸 간격 + 소품)",
+        "value": 174734,
+        "limit": "≤ 2000000",
+        "pass": true,
+        "unit": "개"
+      }
+    ]
+  }
+}

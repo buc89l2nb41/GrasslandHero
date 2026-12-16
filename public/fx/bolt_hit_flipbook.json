@@ -1,0 +1,28 @@
+{
+  "format": "fxsmith-flipbook/1",
+  "name": "bolt_hit",
+  "image": "bolt_hit_flipbook.png",
+  "source": "bolt_hit.fxs.json",
+  "frames": 16,
+  "cols": 4,
+  "rows": 4,
+  "cell": 256,
+  "atlasWidth": 1024,
+  "atlasHeight": 1024,
+  "order": "row-major, top-left first",
+  "duration": 0.5,
+  "fps": 30,
+  "loop": false,
+  "profile": "auto",
+  "alpha": "straight",
+  "suggestedBlend": "additive",
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "worldUnitsPerCell": 2,
+  "seed": 4,
+  "simHash": "dcba6d1ad8d6fa58",
+  "pixelHash": "89d40d3c82fd22b3",
+  "peakParticles": 221
+}

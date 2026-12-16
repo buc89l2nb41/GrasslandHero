@@ -1,0 +1,28 @@
+{
+  "format": "fxsmith-flipbook/1",
+  "name": "fire_blast",
+  "image": "fire_blast_flipbook.png",
+  "source": "fire_blast.fxs.json",
+  "frames": 32,
+  "cols": 8,
+  "rows": 4,
+  "cell": 256,
+  "atlasWidth": 2048,
+  "atlasHeight": 1024,
+  "order": "row-major, top-left first",
+  "duration": 0.85,
+  "fps": 36.471,
+  "loop": false,
+  "profile": "auto",
+  "alpha": "straight",
+  "suggestedBlend": "additive",
+  "pivot": [
+    0.5,
+    0.5
+  ],
+  "worldUnitsPerCell": 2,
+  "seed": 21,
+  "simHash": "9bc4e5aa2eea23eb",
+  "pixelHash": "5f125f8b3999f7b6",
+  "peakParticles": 73
+}

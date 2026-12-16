@@ -1,0 +1,502 @@
+{
+  "format": "fxsmith/10",
+  "name": "fireball_loop",
+  "seed": 2,
+  "duration": 0.8,
+  "loop": true,
+  "frames": 24,
+  "cell": 256,
+  "glow": 0.2,
+  "exposure": 1,
+  "tonemap": true,
+  "profile": "auto",
+  "haze": 1,
+  "live": false,
+  "camYaw": 0,
+  "camPitch": 0,
+  "camFov": 0,
+  "pixel": 0,
+  "pixelColors": 6,
+  "pixelPalette": [],
+  "pixelOutline": true,
+  "layers": [
+    {
+      "name": "trail.body",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "stream",
+      "count": 1,
+      "rate": 55,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": -0.39299999999999996,
+      "z": 0,
+      "pathX": 0,
+      "pathY": -0.12,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.5,
+        0.8
+      ],
+      "emitShape": "disc",
+      "emitPlane": "xy",
+      "emitRadius": 0.0936,
+      "angle": 90,
+      "spread": 10,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        0.78,
+        1.17
+      ],
+      "drag": 0,
+      "gravity": 0.39,
+      "noiseAmp": 0.1,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0.27299999999999996,
+      "turbSize": 0.46799999999999997,
+      "turbSpeed": 1.5,
+      "flow": [],
+      "size": [
+        0.3276,
+        0.42900000000000005
+      ],
+      "sizeCurve": [
+        [
+          0,
+          0.85
+        ],
+        [
+          0.2,
+          1
+        ],
+        [
+          1,
+          0.15
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.1,
+          1
+        ],
+        [
+          0.6,
+          0.7
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#ffffff",
+          1
+        ],
+        [
+          1,
+          "#ffffff",
+          1
+        ]
+      ],
+      "intensity": 1,
+      "erosion": [
+        0.15,
+        0.7
+      ],
+      "softness": 0.18,
+      "noiseScale": 3,
+      "scroll": 2.6,
+      "distort": 0.09,
+      "heatField": true,
+      "heatGain": 0.27,
+      "bands": 0,
+      "carve": 1,
+      "ramp": [
+        [
+          0,
+          "#000000",
+          0
+        ],
+        [
+          0.16,
+          "#3a0a02",
+          0.55
+        ],
+        [
+          0.38,
+          "#c22a05",
+          1
+        ],
+        [
+          0.62,
+          "#ff8a1a",
+          1
+        ],
+        [
+          0.84,
+          "#ffd36a",
+          1
+        ],
+        [
+          1,
+          "#fff6dc",
+          1
+        ]
+      ],
+      "type": "flame"
+    },
+    {
+      "name": "trail.core",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "stream",
+      "count": 1,
+      "rate": 35,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": -0.39299999999999996,
+      "z": 0,
+      "pathX": 0,
+      "pathY": -0.12,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.35,
+        0.5
+      ],
+      "emitShape": "disc",
+      "emitPlane": "xy",
+      "emitRadius": 0.05460000000000001,
+      "angle": 90,
+      "spread": 6,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        0.46799999999999997,
+        0.7020000000000001
+      ],
+      "drag": 0,
+      "gravity": 0.31200000000000006,
+      "noiseAmp": 0.1,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0,
+      "turbSize": 0.46799999999999997,
+      "turbSpeed": 1,
+      "flow": [],
+      "size": [
+        0.23399999999999999,
+        0.2808
+      ],
+      "sizeCurve": [
+        [
+          0,
+          0.8
+        ],
+        [
+          0.3,
+          1
+        ],
+        [
+          1,
+          0.4
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.15,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#ffffff",
+          1
+        ],
+        [
+          1,
+          "#ffffff",
+          1
+        ]
+      ],
+      "intensity": 1,
+      "erosion": [
+        0.15,
+        0.65
+      ],
+      "softness": 0.18,
+      "noiseScale": 3.5,
+      "scroll": 3,
+      "distort": 0.05,
+      "heatField": true,
+      "heatGain": 0.34,
+      "bands": 0,
+      "carve": 1,
+      "ramp": [
+        [
+          0,
+          "#000000",
+          0
+        ],
+        [
+          0.16,
+          "#3a0a02",
+          0.55
+        ],
+        [
+          0.38,
+          "#c22a05",
+          1
+        ],
+        [
+          0.62,
+          "#ff8a1a",
+          1
+        ],
+        [
+          0.84,
+          "#ffd36a",
+          1
+        ],
+        [
+          1,
+          "#fff6dc",
+          1
+        ]
+      ],
+      "type": "flame"
+    },
+    {
+      "name": "core.core",
+      "enabled": true,
+      "blend": "add",
+      "delay": 0,
+      "mode": "stream",
+      "count": 1,
+      "rate": 8,
+      "burstWindow": 0,
+      "emitTime": 0.3,
+      "x": 0,
+      "y": -0.3774,
+      "z": 0,
+      "pathX": 0,
+      "pathY": -0.12,
+      "pathTime": 0,
+      "attach": false,
+      "life": [
+        0.45,
+        0.45
+      ],
+      "emitShape": "point",
+      "emitPlane": "xy",
+      "emitRadius": 0,
+      "angle": 90,
+      "spread": 360,
+      "pitch": 0,
+      "spreadZ": 0,
+      "outward": false,
+      "orbit": 0,
+      "facing": "camera",
+      "speed": [
+        0,
+        0
+      ],
+      "drag": 0,
+      "gravity": 0,
+      "noiseAmp": 0,
+      "noiseFreq": 2,
+      "noiseSpeed": 1,
+      "turb": 0,
+      "turbSize": 0.46799999999999997,
+      "turbSpeed": 1,
+      "flow": [],
+      "size": [
+        0.39,
+        0.39
+      ],
+      "sizeCurve": [
+        [
+          0,
+          0.6
+        ],
+        [
+          0.2,
+          1
+        ],
+        [
+          1,
+          1.1
+        ]
+      ],
+      "alphaCurve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.4,
+          1
+        ],
+        [
+          1,
+          0
+        ]
+      ],
+      "rotation": [
+        0,
+        360
+      ],
+      "spin": [
+        0,
+        0
+      ],
+      "color": [
+        [
+          0,
+          "#fff2c0",
+          1
+        ],
+        [
+          1,
+          "#ff7a20",
+          1
+        ]
+      ],
+      "intensity": 1,
+      "hardness": 1.8,
+      "type": "flash"
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": "trail",
+        "type": "part",
+        "part": "flame_body",
+        "set": {
+          "body.emitShape": "disc",
+          "body.emitRadius": 0.12,
+          "core.emitShape": "disc",
+          "core.emitRadius": 0.07,
+          "body.speed": [
+            1,
+            1.5
+          ],
+          "body.turb": 0.35,
+          "body.heatGain": 0.27,
+          "core.heatGain": 0.34,
+          "body.life": [
+            0.5,
+            0.8
+          ]
+        },
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "core",
+        "type": "part",
+        "part": "fire_core",
+        "set": {
+          "core.y": -0.33,
+          "core.size": [
+            0.5,
+            0.5
+          ],
+          "core.intensity": 1
+        },
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "small",
+        "type": "transform",
+        "x": 0,
+        "y": -0.12,
+        "scale": 0.78,
+        "pos": [
+          40,
+          40
+        ]
+      },
+      {
+        "id": "out",
+        "type": "output",
+        "name": "fireball_loop",
+        "duration": 0.8,
+        "loop": true,
+        "frames": 24,
+        "glow": 0.2,
+        "seed": 2,
+        "live": false,
+        "pos": [
+          40,
+          40
+        ]
+      }
+    ],
+    "edges": [
+      [
+        "trail",
+        "small"
+      ],
+      [
+        "core",
+        "small"
+      ],
+      [
+        "small",
+        "out"
+      ]
+    ],
+    "format": "fxsmith-graph/1"
+  }
+}

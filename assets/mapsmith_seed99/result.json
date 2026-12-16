@@ -1,0 +1,82 @@
+{
+  "contract": 1,
+  "job": "hub-20261215074543-c708",
+  "tool": "generate_map",
+  "status": "done",
+  "arguments": {
+    "spec": {
+      "name": "grassland_hero",
+      "cell": 1.5,
+      "terrain": {
+        "height": 46,
+        "scale": 1.15,
+        "octaves": 6,
+        "warp": 0.7,
+        "basin": 0.85,
+        "rim": 0.95,
+        "plateau": 0.1,
+        "hills": 0.4
+      },
+      "erosion": {
+        "droplets": 1.6,
+        "strength": 0.55,
+        "thermal": 0.7
+      },
+      "water": {
+        "level": 0.16,
+        "river": true
+      },
+      "pois": {
+        "tower": 1,
+        "cave": 1,
+        "shore": 1,
+        "camp": 3
+      },
+      "road": {
+        "width": 3,
+        "maxGrade": 0.14
+      },
+      "scatter": {
+        "forest": 0.42,
+        "spacing": 5.5,
+        "rocks": 0.7
+      },
+      "detail": {
+        "grass": 1,
+        "flowers": 0.9,
+        "spacing": 1
+      },
+      "budget": {
+        "instances": 9000,
+        "detail": 300000,
+        "tris": 2000000
+      }
+    },
+    "seed": 99,
+    "res": 253
+  },
+  "files": [
+    "heightmap.png",
+    "heightmap_rg.png",
+    "splat.png",
+    "preview.png",
+    "placement.json",
+    "terrain.glb",
+    "props.glb",
+    "prop_kit.glb",
+    "detail_density.png",
+    "detail.bin",
+    "pois.glb",
+    "map.json"
+  ],
+  "startedAt": "2026-12-15T07:45:43.331Z",
+  "finishedAt": "2026-12-15T07:45:44.578Z",
+  "model": null,
+  "requestId": null,
+  "cost": {
+    "actual": null,
+    "currency": null,
+    "note": null
+  },
+  "error": null
+}
