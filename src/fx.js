@@ -174,11 +174,11 @@ export function makeFlyers(scene) { // 나비와 새: 날개 두 장
 // 효과음과 음악은 TuneSmith로 만든 파일(public/audio, tools/audio-copy.mjs)을 씁니다. 파일을 받기 전이나 못 받으면 예전처럼 즉석에서 합성합니다
 // 버스: 합성음(synth), 효과음 파일(fx), 음악(music), 물·모닥불 같은 이어지는 소리(amb). 모두 master를 거쳐 M 키로 함께 끕니다
 let ac, noiseBuf, master, synth, fxBus, musicBus, ambBus;
-const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'river', 'mill', 'fountain', 'campfire', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
+const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'river', 'mill', 'fountain', 'campfire', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
 // 소리마다 크기와 음높이 흔들림(센트). 발소리처럼 자주 나는 소리는 더 흔들어 같은 소리로 들리지 않게 합니다
-const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.6, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40], heal: [0.8, 30], notice: [0.85, 120], step_stone: [0.6, 150] };
+const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.6, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40], heal: [0.8, 30], notice: [0.85, 120], step_stone: [0.6, 150], step_wood: [0.6, 150] };
 const JINGLE = { item: 0.8, quest: 0.85, victory: 0.9 };
-const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain']); // ogg로 바꿔 두지 않은 소리
+const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain']); // ogg로 바꿔 두지 않은 소리
 // 마을 사람이 일하는 소리: [크기, 끊는 길이(초, 없으면 끝까지)]. 톱질은 한 번 밀고 당기는 사이에 끊습니다
 const WORK = { anvil: [0.9], saw: [0.8, 0.55], chisel: [0.9], sweep: [0.6], hoe: [1.1], stir: [4] };
 // 메뉴 소리: [파일, 빠르기, 크기, 파일이 없을 때의 합성음 [시작 Hz, 끝 Hz, 길이, 크기]]

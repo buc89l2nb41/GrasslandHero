@@ -25,7 +25,7 @@ import { Monster, spawnSpot, kingSpot } from './monsters.js';
 import { Particles, Trail, Rings, makePollen, makeFlyers, makeFlames, sound } from './fx.js';
 import { Magic, SPELLS } from './magic.js';
 import { makePost } from './post.js';
-import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD, paved } from './world.js';
+import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD, paved, onBridge } from './world.js';
 import { addRing, updateRings, setWake } from './water.js';
 import { spray } from './fountain.js';
 import { makeVats } from './dyevat.js';
@@ -559,7 +559,7 @@ let smokeT = 0, dropT = 0;
 // 배경음: 왕슬라임 곁에서는 전투 곡, 마을 안과 마을을 처음 보여 주는 장면에서는 마을 곡, 밖에서는 초원 곡. 왕슬라임을 이긴 직후에는 축하 가락만 납니다
 // 강물과 모닥불 소리는 카메라가 가까울수록 커집니다
 let camps = null;
-const stepSnd = p => (paved(p.x, p.z) > 0.5 ? 'step_stone' : 'step'); // 돌길에서는 딱딱한 발소리
+const stepSnd = p => (onDock(p.x, p.z) ? 'step_wood' : onBridge(p.x, p.z) || paved(p.x, p.z) > 0.5 ? 'step_stone' : 'step'); // 나루터 널빤지, 돌다리와 돌길, 그 밖의 풀밭과 흙길
 function updateAudio(dt) {
   const h = hero.pos, c = camera.position, K = game.king, fight = K?.alive && hypot(K.pos.x - h.x, K.pos.z - h.z) < 45;
   if (game.ready) sound.music(fight ? 'boss' : game.winT > 0 ? null : (game.scene && !game.scene.intro) || inVillage(h.x, h.z, 2) ? 'village' : 'field'); sound.update(dt);
