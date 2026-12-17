@@ -2,12 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
 <title>초원의 용사</title>
 <link rel="preload" as="image" href="/title.webp" fetchpriority="high">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath d='M4 4h22v11q0 8-11 12Q4 23 4 15z' fill='%232450a6' stroke='%23e2b04a' stroke-width='2'/%3E%3Ccircle cx='15' cy='13' r='4' fill='%23e2b04a'/%3E%3C/svg%3E">
 <style>
-*{box-sizing:border-box;margin:0}
+*{box-sizing:border-box;margin:0;touch-action:manipulation}
 html,body{height:100%;overflow:hidden;background:#9cc4d6;font-family:Pretendard,"Noto Sans KR","Malgun Gothic",system-ui,sans-serif;color:#fffaf0;user-select:none;-webkit-user-select:none;touch-action:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 .hud{position:fixed;pointer-events:none;text-shadow:0 1px 3px #1d2b1acc,0 0 14px #1d2b1a66;transition:opacity .5s}
@@ -64,7 +64,7 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 #optbtn kbd{font-family:system-ui,sans-serif}
 @media (pointer:coarse){#optbtn{right:auto;left:calc(18px + env(safe-area-inset-left));top:calc(146px + env(safe-area-inset-top));width:46px;height:46px}#optbtn svg{width:26px;height:26px}}
 #opts{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:#0b0c0f99;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}#opts.on{opacity:1;visibility:visible}
-#opts .win{width:min(540px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 18px;background:#15161af2;border:1px solid var(--line);outline:3px solid #14161b99;color:#efe7d6}
+#opts .win{width:min(540px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:20px 24px 18px;background:#15161af2;border:1px solid var(--line);outline:3px solid #14161b99;color:#efe7d6}
 #opts h3{font:700 20px/1 "Noto Serif KR",Batang,serif;color:var(--gold);letter-spacing:.06em;margin-bottom:12px}
 #opts .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-top:1px solid #b79a6233}#opts .row>span{font-size:15px;font-weight:600}
 #opts .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
@@ -99,7 +99,13 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 <!-- 진단: 게임이 켜지지 않을 때 원인을 화면에 보여 줍니다. 옛 브라우저에서도 돌도록 옛 문법으로 쓰고 게임보다 먼저 읽습니다.
      window.__report(제목, 내용)로 띄우고, window.__stage(단계)로 지금 단계를 적어 둡니다.
      휴대폰이 메모리가 모자라 페이지를 통째로 끄면 스크립트가 손쓸 수 없으니, 단계를 저장해 두었다가 다음에 열 때 알려 줍니다. -->
-<style>#diag{position:fixed;left:8px;right:8px;top:8px;z-index:99;max-height:calc(100% - 16px);overflow:auto;padding:12px 14px;background:#1a1410f2;border:1px solid #b79a62;border-radius:6px;color:#efe7d6;font:13px/1.5 system-ui,sans-serif;-webkit-user-select:text;user-select:text;touch-action:auto}#diag b{display:block;color:#e8c46a;font-size:15px;margin-bottom:4px}#diag pre{margin:8px 0;white-space:pre-wrap;word-break:break-all;font:11px/1.45 ui-monospace,Menlo,monospace;color:#d8cfbf}#diag button{margin:4px 8px 0 0;padding:8px 14px;border:1px solid #b79a62;border-radius:4px;background:#2d2a26;color:#efe7d6;font:inherit}</style>
+<style>#diag{position:fixed;left:8px;right:8px;top:8px;z-index:99;max-height:calc(100% - 16px);overflow:auto;padding:12px 14px;background:#1a1410f2;border:1px solid #b79a62;border-radius:6px;color:#efe7d6;font:13px/1.5 system-ui,sans-serif;-webkit-user-select:text;user-select:text;touch-action:pan-x pan-y}#diag b{display:block;color:#e8c46a;font-size:15px;margin-bottom:4px}#diag pre{margin:8px 0;white-space:pre-wrap;word-break:break-all;font:11px/1.45 ui-monospace,Menlo,monospace;color:#d8cfbf}#diag button{margin:4px 8px 0 0;padding:8px 14px;border:1px solid #b79a62;border-radius:4px;background:#2d2a26;color:#efe7d6;font:inherit}</style>
+<script>
+// 아이폰 Safari는 확대 금지(user-scalable=no)를 무시하므로, 두 손가락 벌리기 확대를 여기서 막습니다. 두 번 탭 확대는 위 CSS의 touch-action이 막습니다
+(function () {
+  function stop(e) { e.preventDefault(); }
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (k) { document.addEventListener(k, stop, { passive: false }); });})();
+</script>
 <script>
 (function () {
   var KEY = 'gh-stage', box = null, lines = [], t0 = Date.now(), stage = '시작 전';
