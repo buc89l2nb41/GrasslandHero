@@ -90,7 +90,7 @@ async function build() {
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
   game.ready = game.title = true; window.__ready?.();
-  if (game.demo || new URLSearchParams(location.search).has('compare')) begin(); else { $('load').classList.add('ready'); $('go').focus(); } // 시작 메뉴: 게임 시작, 화질 설정
+  if (game.demo || new URLSearchParams(location.search).has('compare')) begin(); else { $('load').classList.add('ready'); } // 시작 메뉴: 게임 시작, 화질 설정
 }
 // 시작 메뉴에서 게임 시작을 누르면 그때부터 장면이 움직입니다 (마을 사람이 부르는 첫 장면도 이때 시작)
 function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); }
