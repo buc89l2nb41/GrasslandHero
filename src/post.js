@@ -5,6 +5,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { SUN, U, LITE } from './shared.js';
 import { grabUnder } from './water.js';
 
@@ -63,11 +64,14 @@ export function makePost(renderer, scene, camera, sunLight, water) {
       gl_FragColor=vec4(c,1.);}`,
   })); c.addPass(rays); c.addPass(bloom); // 햇살 단계에서 잘못된 값을 먼저 걸러 번짐으로 퍼지지 않게 합니다
   c.addPass(new OutputPass());
+  // 화면보다 작게 그려 늘려 보일 때(화질을 낮췄을 때)만 가장자리 계단을 다듬습니다
+  const fxaa = new ShaderPass(FXAAShader); fxaa.enabled = false; c.addPass(fxaa);
+  // sharp: 선명하게 하는 세기. 작게 그려 늘릴수록 계단이 도드라지므로 줄입니다
   const grade = new ShaderPass(new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: null }, hurt: { value: 0 }, punch: { value: 0 }, px: { value: new THREE.Vector2() } }, vertexShader: vs,
-    fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float hurt,punch;uniform vec2 px;void main(){vec3 c=texture2D(tDiffuse,v).rgb;
+    uniforms: { tDiffuse: { value: null }, hurt: { value: 0 }, punch: { value: 0 }, sharp: { value: 1 }, px: { value: new THREE.Vector2() } }, vertexShader: vs,
+    fragmentShader: `varying vec2 v;uniform sampler2D tDiffuse;uniform float hurt,punch,sharp;uniform vec2 px;void main(){vec3 c=texture2D(tDiffuse,v).rgb;
       vec3 b=(texture2D(tDiffuse,v+vec2(px.x,0.)).rgb+texture2D(tDiffuse,v-vec2(px.x,0.)).rgb+texture2D(tDiffuse,v+vec2(0.,px.y)).rgb+texture2D(tDiffuse,v-vec2(0.,px.y)).rgb)*.25;
-      c+=clamp((c-b)*.35,-.06,.06);
+      c+=clamp((c-b)*.35*sharp,-.06,.06);
       // 큰 타격: 가장자리가 가운데로 빨려드는 흐림
       if(punch>.01){vec2 d=(v-.5)*punch*.075*smoothstep(.10,.55,length(v-.5));vec3 s=c;for(int i=1;i<8;i++)s+=texture2D(tDiffuse,v-d*float(i)/7.).rgb;c=s/8.;}
       float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,.90);c=mix(c,c*c*(3.-2.*c),.12);
@@ -78,7 +82,8 @@ export function makePost(renderer, scene, camera, sunLight, water) {
   const p = new THREE.Vector3(), f = new THREE.Vector3();
   return {
     ao: mix.uniforms.power, mist: mix.uniforms.mist, beam: mix.uniforms.beam,
-    size(w, h, r) { c.setPixelRatio(r); c.setSize(w, h); const W = Math.round(w * r), H = Math.round(h * r); main.setSize(W, H); sizeUnder(W, H); half.setSize(W >> 1, H >> 1); aoMat.uniforms.px.value.set(2 / W, 2 / H); grade.uniforms.px.value.set(1 / W, 1 / H); },
+    size(w, h, r) { c.setPixelRatio(r); c.setSize(w, h); const W = Math.round(w * r), H = Math.round(h * r); main.setSize(W, H); sizeUnder(W, H); half.setSize(W >> 1, H >> 1); aoMat.uniforms.px.value.set(2 / W, 2 / H); grade.uniforms.px.value.set(1 / W, 1 / H);
+      const s = r / (devicePixelRatio || 1); fxaa.enabled = s < 0.99; fxaa.uniforms.resolution.value.set(1 / W, 1 / H); grade.uniforms.sharp.value = Math.min(1, Math.max(0, (s - 0.5) / 0.5)); }, // s: 화면 한 점에 그린 점의 비율
     // 불의 자리 {x, y, z, r 크기, k 세기}. 앞에서부터 네 개까지
     fires(l) { for (let i = 0; i < 4; i++) { const q = l[i]; mix.uniforms.hot.value[i] = q ? q.k : 0; if (q) mix.uniforms.fire.value[i].set(q.x, q.y, q.z, q.r); } },
     // 첫 화면을 그리기 전에 셰이더를 한꺼번에 준비시킵니다 (하나씩 하면 처음 실행할 때 오래 걸립니다)
