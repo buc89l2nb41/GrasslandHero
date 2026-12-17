@@ -89,7 +89,7 @@ async function build() {
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
-  if (!tuned) { await say('이 기기에 맞는 화질을 고르는 중'); await calibrate(); } options.autoLook(lookWords());
+  options.autoLook(tuned ? lookWords() : '처음 장면에서 재는 중');
   shots = SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s); near.tris = []; // 마을 첫 장면의 카메라 자리를 미리 골라 둡니다 (일하는 자리에 서 있는 사람들)
   game.ready = true; window.__ready?.(); markRun('play'); begin();
 }
@@ -100,7 +100,7 @@ function start() {
   build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });
 }
 // 시작 메뉴에서 게임 시작을 누르면 그때부터 장면이 움직입니다 (마을 사람이 부르는 첫 장면도 이때 시작)
-function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); }
+function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); startProbe(); }
 // 그림자용 셰이더는 물체가 그림자 범위에 처음 들어올 때 만들어져 마을 입구에서 화면이 멈췄습니다. 준비 화면에서 그림자를 드리우는 물체를 화면 밖 것까지 한 번 그려 미리 만들어 둡니다(숨은 물체까지 켜면 그래픽 메모리가 넘쳐 오히려 끊깁니다)
 function warmShadows() {
   // 숨겨 둔 것(먼 마을 사람·풀·판석)과 화면 밖의 것도 불러오는 동안 한 번 그려 둡니다.
@@ -452,6 +452,7 @@ const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle
 // 게임 중에 열면 세상을 멈춥니다
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
+  probe = null; // 재는 도중에 설정을 바꾸면 그만 잽니다(다음에 불러올 때 다시 잽니다)
   game.quality = roof = QUAL[opt.q] ?? tuned?.q ?? AUTO_Q; cap = opt.fps === 'auto' ? (tuned?.cap ?? (LITE ? 60 : 0)) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap; lookLv = tuned?.level ?? 0;
   $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize(); if (tuned) options.autoLook(lookWords());
 }
@@ -477,30 +478,37 @@ function lookWords() {
   if (opt.q === 'auto') parts.push(`화질 ${Math.round(game.quality * 100)}%`); if (opt.fps === 'auto' && cap) parts.push(`1초에 ${cap}장`); return parts.join(', ');
 }
 
-// ---------- 불러올 때 이 기기에서 그려 보고 자동 값을 고릅니다 ----------
-// 한 장을 그리고 그래픽 카드가 끝낼 때까지 기다린 시간을 잽니다(화면 주사나 저전력 모드의 30장 제한과 상관없이 실제 부담만 잽니다).
-// 1초에 60장이 되는 가장 높은 단계를 고르고, 가장 낮은 단계로도 안 되면 30장이 되는 가장 높은 단계와 해상도를 고릅니다.
-// 결과는 기기에 기억해 두고 다음부터는 재지 않습니다(화면 크기·건물 설정이 바뀌거나 TUNE_V를 올리면 다시 잽니다). 게임 중 자동 조절은 그대로 남아 휴대폰이 뜨거워지면 더 낮춥니다
-const TUNE_KEY = 'gh-tune', TUNE_V = 1, MS60 = 14, MS30 = 28;
+// ---------- 처음 장면(촌장과의 대화)을 보여 주는 동안 이 기기에 맞는 자동 값을 고릅니다 ----------
+// 실제로 그리는 장마다, 명령을 내는 데 든 시간(CPU)과 그래픽 카드가 끝내기를 기다린 시간 중 긴 쪽을 잽니다. 화면 주사나 저전력 모드의 30장 제한과 상관없이 실제 부담만 잽니다.
+// 모두 켬에서 시작해 1초에 60장이 될 때까지 한 단계씩 줄이고(대화 중에 화면이 조금씩 바뀝니다), 가장 낮은 단계로도 안 되면 30장이 되는 가장 높은 단계, 그래도 안 되면 해상도를 낮춥니다.
+// 결과는 기기에 기억해 두고 다음부터는 재지 않습니다(화면 크기·건물 설정이 바뀌거나 TUNE_V를 올리면 다시 잽니다). 게임 중 자동 조절은 그 뒤에도 남아 휴대폰이 뜨거워지면 더 낮춥니다
+const TUNE_KEY = 'gh-tune', TUNE_V = 2, MS60 = 14, MS30 = 28, PROBE_N = 30;
 const tuneId = () => `${TUNE_V}|${screen.width}x${screen.height}@${devicePixelRatio}|${LITE ? 1 : 0}|${houseName(opt)}`;
 let tuned = (() => { try { const t = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null'); return t && t.id === tuneId() ? t : null; } catch { return null; } })();
-// 실제 게임에서는 CPU가 다음 장을 준비하는 동안 그래픽 카드가 앞 장을 그리므로, 둘 중 오래 걸리는 쪽을 한 장의 시간으로 봅니다(cpu: 명령을 내는 데 든 시간, 나머지: 그래픽 카드가 끝내기를 기다린 시간)
-function timeFrames(warm, n = 8) {
-  const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
-  for (let i = 0; i < warm; i++) frame(1e-5); sync(); // 처음 몇 장은 셰이더와 그림자 지도·반사 그림판을 새로 만드느라 느리므로 빼고 잽니다
-  const t = []; for (let i = 0; i < n; i++) { const a = performance.now(); frame(1e-5); const b = performance.now(); sync(); const c = performance.now(); t.push(max(b - a, c - b)); } t.sort((a, b) => a - b); return t[n >> 1];
+let probe = null; // 재는 중: { lv 단계, qi 해상도 순번, wait 남은 건너뛸 시간, s 잰 값들, log }
+const lookAutoAny = () => ['refl', 'shadow', 'grass', 'trees', 'fx'].some(k => opt[k] === 'auto');
+function startProbe() {
+  if (tuned || (!lookAutoAny() && opt.q !== 'auto' && opt.fps !== 'auto')) return;
+  probe = { lv: 0, qi: 0, wait: 1.5, s: [], log: [], stage: 'look', qs: opt.q === 'auto' ? [AUTO_Q, 0.7, QUAL.low] : [game.quality], last: lookAutoAny() ? LOOKS.length - 1 : 0 }; probeSet(); // 처음 1.5초는 셰이더·그림자 지도를 만드느라 느리므로 빼고 잽니다
 }
-async function calibrate() {
-  const lookAuto = ['refl', 'shadow', 'grass', 'trees', 'fx'].some(k => opt[k] === 'auto'), autoQ = opt.q === 'auto', autoF = opt.fps === 'auto';
-  if (tuned || (!lookAuto && !autoQ && !autoF)) return;
-  const set = (lv, q) => { lookLv = lv; applyLook(); if (game.quality !== q) { game.quality = q; resize(); } }, log = [], qs = autoQ ? [AUTO_Q, 0.7, QUAL.low] : [game.quality], lvs = lookAuto ? [0, 1, 2, 3, 4] : [0];
-  let pick = null;
-  for (const lv of lvs) { set(lv, qs[0]); const ms = timeFrames(lv === lvs[0] ? 12 : 4); log.push([lv, qs[0], +ms.toFixed(1)]); await wait(); if (ms <= MS60) { pick = { level: lv, q: qs[0], cap: LITE ? 60 : 0 }; break; } }
-  if (!pick) { const ok = log.find(([, , ms]) => ms <= MS30); if (ok) pick = { level: ok[0], q: ok[1], cap: 30 }; }
-  if (!pick) for (const q of qs.slice(1)) { set(lvs.at(-1), q); const ms = timeFrames(4); log.push([lvs.at(-1), q, +ms.toFixed(1)]); await wait(); if (ms <= MS30) { pick = { level: lvs.at(-1), q, cap: 30 }; break; } }
-  pick ??= { level: lvs.at(-1), q: qs.at(-1), cap: 24 };
-  if (!autoF) delete pick.cap; tuned = { ...pick, id: tuneId(), log }; try { localStorage.setItem(TUNE_KEY, JSON.stringify(tuned)); } catch { }
-  applyOptions();
+function probeSet() { const P = probe; lookLv = P.lv; applyLook(); const q = P.qs[P.qi]; if (game.quality !== q) { game.quality = q; resize(); } P.s.length = 0; P.wait = max(P.wait, 0.4); }
+function probeStep(a, raw) {
+  const P = probe; if ((P.wait -= raw) > 0) return;
+  const gl = renderer.getContext(), px = probeStep.px ??= new Uint8Array(4), b = performance.now(); renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); P.s.push(max(b - a, performance.now() - b));
+  if (P.s.length < PROBE_N) return;
+  const ms = P.s.sort((x, y) => x - y)[Math.floor(PROBE_N * 0.75)]; P.log.push([P.lv, P.qs[P.qi], +ms.toFixed(1)]); // 느린 쪽(상위 4분의 1)을 기준으로 봅니다
+  if (P.stage === 'look') {
+    if (ms <= MS60) return probeEnd(LITE ? 60 : 0);
+    if (P.lv < P.last) { P.lv++; return probeSet(); }
+    const ok = P.log.find(([, , m]) => m <= MS30); if (ok) { P.lv = ok[0]; return probeEnd(30); }
+    P.stage = 'res';
+  } else if (ms <= MS30) return probeEnd(30);
+  if (P.qi < P.qs.length - 1) { P.qi++; return probeSet(); }
+  probeEnd(24);
+}
+function probeEnd(fpsCap) {
+  const P = probe; probe = null; tuned = { level: P.lv, q: P.qs[P.qi], id: tuneId(), log: P.log }; if (opt.fps === 'auto') tuned.cap = fpsCap;
+  try { localStorage.setItem(TUNE_KEY, JSON.stringify(tuned)); } catch { } applyOptions();
 }
 let noteT = 0;
 function note(t) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), 2800); }
@@ -647,8 +655,9 @@ function loop(now) {
   requestAnimationFrame(loop); gaps.push(now - tick); tick = now; if (gaps.length > 900) gaps.length = 0;
   // 한도가 있으면 정해 둔 때가 된 주사에만 그립니다. 60Hz 화면에서 24장은 두 번·세 번 주사마다 번갈아 그려 평균 24장이 됩니다 (120Hz 휴대폰이 두 배로 그려 뜨거워지지 않게도 합니다)
   if (cap) { const step = 1000 / cap; if (now < due - 4) return; due = (now - due > step ? now : due) + step; }
-  const raw = (now - last) / 1000; last = now; if (game.pause) return; frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
-  if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); if (slow > 3) { slow = 0; tune(); }
+  const raw = (now - last) / 1000; last = now; if (game.pause) return; const t0 = performance.now(); frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
+  if (probe) probeStep(t0, min(raw, 0.1)); // 처음 장면에서 자동 값을 고르는 동안에는 게임 중 자동 조절을 쉽니다
+  if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); if (slow > 3) { slow = 0; if (!probe) tune(); }
   if (opt.show) { shown.n++; if (now - shown.t > 500) { $('fps').textContent = `${Math.round(shown.n * 1000 / (now - shown.t))} fps` + (cap ? ` / ${cap}` : ''); shown.n = 0; shown.t = now; } }
 }
 // 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 그다음 자동인 항목(반사·그림자·풀·화면 효과·먼 나무)을 한 단계씩 줄이고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
