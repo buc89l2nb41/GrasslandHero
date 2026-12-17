@@ -76,7 +76,8 @@ export class Dialog {
   constructor(sound) {
     this.sound = sound; this.on = false; const b = this.box = make('div', '', `<div class="picks"></div><div class="say">${END}<div class="body"><b></b><p></p><i class="more"></i></div>${END}</div><div class="tip"><span><kbd>E</kbd>다음</span><span><kbd>Esc</kbd>대화 끝내기</span></div>`); b.id = 'talk'; b.setAttribute('role', 'dialog'); b.setAttribute('aria-label', '대화'); document.body.append(b);
     this.name = b.querySelector('b'); this.text = b.querySelector('p'); this.picks = b.querySelector('.picks'); this.more = b.querySelector('.more'); this.live = make('div', 'live'); this.live.setAttribute('aria-live', 'polite'); b.append(this.live);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!e.target.closest('.picks')) this.next(); }); b.addEventListener('contextmenu', e => e.preventDefault());
+    // 선택지가 떠 있을 때 버튼 밖을 누르면 아무 일도 하지 않습니다(대사를 넘기던 손가락에 수락이 정해지지 않게). 키보드는 E로 정합니다
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.target.closest('.picks')) return; if (this.on && !this.typing && this.page?.pick) return; this.next(); }); b.addEventListener('contextmenu', e => e.preventDefault());
   }
   // wait: 첫 글자가 나오기 전 쉬는 시간. 말을 걸 때 내는 "으흠"이 끝난 뒤에 글이 나오게 합니다
   open(who, pages, { pitch = 170, page, done, chose, wait = 0 } = {}) { this.chose = chose; this.on = true; this.who = who; this.pages = [...pages]; this.pitch = pitch; this.turned = page; this.done = done; this.box.classList.add('on'); this.name.textContent = who; this.wait = Math.max(0.45, wait); this.show(); }
@@ -88,10 +89,11 @@ export class Dialog {
   }
   get typing() { return this.on && this.at < this.chars.length; }
   finish() { for (; this.at < this.chars.length; this.at++) this.chars[this.at]?.classList.add('on'); this.full(); }
-  full() { if (this.page.pick) { this.sel = 0; this.picks.innerHTML = ''; this.page.pick.forEach(([t], i) => { const b = make('button'); b.textContent = t; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.pointerType === 'touch' && this.page.pick[i][3] && this.sel !== i) this.select(i); else this.choose(i); }); b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') this.select(i); }); this.picks.append(b); }); this.select(0, true); this.picks.classList.add('on'); } else { this.more.classList.toggle('end', !this.pages.length); this.more.classList.add('on'); } }
+  full() { if (this.page.pick) { this.sel = 0; this.pickAt = performance.now(); this.picks.innerHTML = ''; this.page.pick.forEach(([t], i) => { const b = make('button'); b.textContent = t; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.pointerType === 'touch' && this.page.pick[i][3] && this.sel !== i) this.select(i); else this.choose(i); }); b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') this.select(i); }); this.picks.append(b); }); this.select(0, true); this.picks.classList.add('on'); } else { this.more.classList.toggle('end', !this.pages.length); this.more.classList.add('on'); } }
   // choose: 고른 일(chose)이 제 소리를 내고 true를 돌려주면 정하기 소리는 겹치지 않게 뺍니다
   select(i, quiet) { const n = this.page.pick.length; this.sel = (i + n) % n; [...this.picks.children].forEach((b, k) => b.classList.toggle('sel', k === this.sel)); this.page.pick[this.sel][3]?.(); if (!quiet) this.sound.ui('move'); }
-  choose(i) { const go = this.page.pick[i][1], key = this.page.pick[i][2]; if (!(key && this.chose?.(key))) this.sound.ui('choose'); this.pages = [...(typeof go === 'function' ? go() : go)]; if (this.pages.length) this.show(); else this.close(); }
+  // 선택지가 나타나고 0.4초 동안은 정하지 않습니다(빠르게 넘기던 손가락이나 E 키가 그대로 정해 버리지 않게)
+  choose(i) { if (performance.now() - (this.pickAt ?? 0) < 400) return; const go = this.page.pick[i][1], key = this.page.pick[i][2]; if (!(key && this.chose?.(key))) this.sound.ui('choose'); this.pages = [...(typeof go === 'function' ? go() : go)]; if (this.pages.length) this.show(); else this.close(); }
   next() { if (!this.on || this.wait > 0) return; if (this.typing) return this.finish(); if (this.page.pick) return this.choose(this.sel); this.sound.ui('next'); if (this.pages.length) this.show(); else this.close(); }
   move(d) { if (this.on && !this.typing && this.page.pick) this.select(this.sel + d); }
   close() { if (!this.on) return; this.on = false; this.box.classList.remove('on'); this.done?.(); }
