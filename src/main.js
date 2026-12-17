@@ -89,6 +89,7 @@ async function build() {
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
+  shots = SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s); near.tris = []; // 마을 첫 장면의 카메라 자리를 미리 골라 둡니다 (일하는 자리에 서 있는 사람들)
   game.ready = game.title = true; window.__ready?.();
   if (game.demo || new URLSearchParams(location.search).has('compare')) begin(); else { $('load').classList.add('ready'); } // 시작 메뉴: 게임 시작, 화질 설정
 }
@@ -338,10 +339,30 @@ function folkShot(name, d) {
   const f = folk.looks.find(o => o.name === name), at = new THREE.Vector3(f.x, f.y + 1.3, f.z), pt = (a, k) => new THREE.Vector3(f.x + sin(a) * k, 0, f.z + cos(a) * k); let best = null, q = 1e9;
   for (const o of [0.35, -0.35, 0.7, -0.7, 0, 1.05, -1.05]) for (const r of [4.3, 3.5]) {
     const A = f.yaw + o, ends = [pt(A, r), pt(A + 0.14 * (o < 0 ? -1 : 1), r - 0.35)]; let c = abs(o) * 0.8 + (4.3 - r);
-    for (const p of ends) { p.y = max(f.y + 1.75, floorY(p.x, p.z) + 1.2); const v = p.clone().sub(at), l = v.length(); ray.set(at, v.normalize()); ray.near = 0.3; ray.far = l + 0.6; if (ray.intersectObject(village, true).length) c += 10; for (const g of folk.looks) if (g !== f && hypot(g.x - p.x, g.z - p.z) < 1.2) c += 10; }
+    for (const p of ends) { p.y = max(f.y + 1.75, floorY(p.x, p.z) + 1.2); if (seeBlocked(at, p)) c += 10; for (const g of folk.looks) if (g !== f && hypot(g.x - p.x, g.z - p.z) < 1.2) c += 10; }
     if (c < q) { q = c; best = { d, e: ends.map(p => p.toArray()), l: [[f.x, f.y + 1.2, f.z], [f.x, f.y + 1.25, f.z]], fov: 38 }; }
   }
   return best;
+}
+// 사람 머리에서 카메라까지 마을 도형에 막히는지 봅니다. 마을 전체에 광선을 쏘면 삼각형이 많아 몇 초 멈추므로,
+// 그 사람 둘레 R 안의 삼각형만 한 번 모아 두고 그것들하고만 맞춰 봅니다 (결과는 광선과 같습니다)
+const near = { at: null, tris: [] }, seg = new THREE.Ray(), hitP = new THREE.Vector3();
+function gatherTris(c, R) {
+  near.at = c.clone(); near.tris = []; const inv = new THREE.Matrix4(), lc = new THREE.Vector3(), s = new THREE.Sphere(), v = [0, 1, 2].map(() => new THREE.Vector3()); village.updateMatrixWorld();
+  village.traverse(o => {
+    const g = o.geometry; if (!o.isMesh || !g?.attributes.position?.array.length) return; g.boundingSphere ?? g.computeBoundingSphere(); s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (s.center.distanceTo(c) > s.radius + R) return;
+    inv.copy(o.matrixWorld).invert(); lc.copy(c).applyMatrix4(inv); const P = g.attributes.position.array, I = g.index?.array, n = I ? I.length : P.length / 3, cull = o.material.side === THREE.FrontSide;
+    for (let i = 0; i < n; i += 3) {
+      const a = (I ? I[i] : i) * 3, b = (I ? I[i + 1] : i + 1) * 3, d = (I ? I[i + 2] : i + 2) * 3;
+      if (Math.min(P[a], P[b], P[d]) > lc.x + R || Math.max(P[a], P[b], P[d]) < lc.x - R || Math.min(P[a + 2], P[b + 2], P[d + 2]) > lc.z + R || Math.max(P[a + 2], P[b + 2], P[d + 2]) < lc.z - R || Math.min(P[a + 1], P[b + 1], P[d + 1]) > lc.y + R || Math.max(P[a + 1], P[b + 1], P[d + 1]) < lc.y - R) continue;
+      v[0].fromArray(P, a); v[1].fromArray(P, b); v[2].fromArray(P, d); near.tris.push(...v.map(q => q.clone().applyMatrix4(o.matrixWorld)), cull);
+    }
+  });
+}
+function seeBlocked(a, b) {
+  if (!near.at || near.at.distanceTo(a) > 0.01) gatherTris(a, 6); const l = a.distanceTo(b); seg.set(a, b.clone().sub(a).normalize()); const T = near.tris;
+  for (let i = 0; i < T.length; i += 4) if (seg.intersectTriangle(T[i], T[i + 1], T[i + 2], T[i + 3], hitP)) { const d = hitP.distanceTo(a); if (d > 0.3 && d < l + 0.6) return true; }
+  return false;
 }
 let shots = null;
 function shotAt(t) {
@@ -610,5 +631,5 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound, begin, options, opt, tune: () => tune(), get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
+window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: () => tune(), get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
 build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });
