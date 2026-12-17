@@ -229,6 +229,8 @@ export const sound = {
     if (!ac || !this.on) return; const b = buf.talk; if (!b) return this.tone(f, f * 0.9, 0.065, 0.045, 'triangle');
     b.lead ??= onset(b); const n = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = f / 170; g.gain.setValueAtTime(0.32, n); g.gain.setValueAtTime(0.32, n + 0.06); g.gain.linearRampToValueAtTime(0, n + 0.1); s.connect(g).connect(fxBus); s.start(n, b.lead); s.stop(n + 0.11);
   },
+  // 소리를 작고 짧게: 크기 v로, len초에 걸쳐 잦아들게 끊습니다(퀘스트를 받아들일 때의 회복 소리처럼 요란하지 않아야 할 때)
+  soft(k, v, len) { if (!ac || !this.on || !buf[k]) return; const n = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; g.gain.setValueAtTime(v, n); g.gain.linearRampToValueAtTime(0, n + len); s.connect(g).connect(fxBus); s.start(n); s.stop(n + len + 0.02); },
   ui(k) { const [f, rate, v, t] = UI[k]; if (!ac || !this.on) return; if (!buf[f]) return this.tone(t[0], t[1], t[2], t[3], 'triangle'); const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[f]; s.playbackRate.value = rate; g.gain.value = v; buf[f].lead ??= onset(buf[f]); s.connect(g).connect(fxBus); s.start(0, buf[f].lead); }, // 누르는 순간 바로 나도록 앞의 빈 곳을 건너뜁니다
   // 대화를 시작할 때 "으흠": 사람 종류(man, woman, elder)의 목소리를 그 사람 목소리 높이(pitch)에 맞춰 조금 올리거나 내립니다. 나는 길이(초)를 돌려줍니다
   voice(kind, pitch) {
