@@ -174,17 +174,27 @@ export function makeFlyers(scene) { // 나비와 새: 날개 두 장
 // 효과음과 음악은 TuneSmith로 만든 파일(public/audio, tools/audio-copy.mjs)을 씁니다. 파일을 받기 전이나 못 받으면 예전처럼 즉석에서 합성합니다
 // 버스: 합성음(synth), 효과음 파일(fx), 음악(music), 강물·물레방아·분수·모닥불 같은 이어지는 소리(amb). 모두 master를 거쳐 M 키로 함께 끕니다
 let ac, noiseBuf, master, synth, fxBus, musicBus, ambBus;
-const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'river', 'mill', 'fountain', 'fire_soft', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
+const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'river', 'mill', 'fountain', 'campfire', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
 // 소리마다 크기와 음높이 흔들림(센트). 발소리처럼 자주 나는 소리는 더 흔들어 같은 소리로 들리지 않게 합니다
 const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.6, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40], heal: [0.8, 30], notice: [0.85, 120], step_stone: [0.6, 150], step_wood: [0.6, 150] };
 const JINGLE = { item: 0.8, quest: 0.85, victory: 0.9 };
-const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain', 'fire_soft']); // ogg로 바꿔 두지 않은 소리
+const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain']); // ogg로 바꿔 두지 않은 소리
 // 마을 사람이 일하는 소리: [크기, 끊는 길이(초, 없으면 끝까지)]. 톱질은 한 번 밀고 당기는 사이에 끊습니다
 const WORK = { anvil: [0.9], saw: [0.8, 0.55], chisel: [0.9], sweep: [0.6], hoe: [1.1], stir: [4] };
 // 메뉴 소리: [파일, 빠르기, 크기, 파일이 없을 때의 합성음 [시작 Hz, 끝 Hz, 길이, 크기]]
 const UI = { move: ['ui_move', 1, 0.45, [520, 500, 0.05, 0.05]], next: ['ui_ok', 1, 0.4, [392, 494, 0.09, 0.06]], choose: ['ui_ok', 1.12, 0.45, [440, 660, 0.12, 0.08]], open: ['ui_ok', 0.9, 0.45, [392, 587, 0.1, 0.07]], close: ['ui_move', 0.75, 0.45, [494, 370, 0.09, 0.06]] };
-const AMB = { fountain: 6, fire_soft: 4 }; // 파일이 작게 녹음된 이어지는 소리는 크기를 키웁니다
-const SOFTEN = { fire_soft: 1100 }; // 높은 소리를 깎아 남은 탁탁 튀는 소리를 무디게 합니다(Hz)
+const AMB = { fountain: 6, campfire: 4 }; // 파일이 작게 녹음된(모닥불은 튀는 소리를 뺀 뒤 작아진) 이어지는 소리는 크기를 키웁니다
+// 튀는 소리 빼기: 바탕 소리보다 k배 넘게 튀어 오르는 순간만 그 크기로 눌러, 타는 소리는 그대로 두고 탁탁 튀는 소리만 없앱니다.
+// 바탕 크기는 0.3초 둘레의 평균(튀는 소리는 0.02로 잘라 셈), 누를 때는 1.5ms 앞서 줄이고 30ms에 걸쳐 되돌립니다
+const TAME = { campfire: 2 };
+const tame = (b, k) => {
+  const sr = b.sampleRate, W = Math.round(sr * 0.3), at = 1 / (0.0015 * sr), re = 1 / (0.03 * sr), rel = Math.exp(-1 / (0.004 * sr));
+  for (let ch = 0; ch < b.numberOfChannels; ch++) {
+    const d = b.getChannelData(ch), n = d.length, c = new Float64Array(n + 1), g = new Float32Array(n); for (let i = 0; i < n; i++) c[i + 1] = c[i] + Math.min(Math.abs(d[i]), 0.02);
+    let e = 0; for (let i = 0; i < n; i++) { e = max(Math.abs(d[i]), e * rel); const a = max(0, i - W), z = Math.min(n, i + W); g[i] = Math.min(1, k * ((c[z] - c[a]) / (z - a) * 1.6 + 1e-5) / max(e, 1e-9)); }
+    for (let i = n - 2; i >= 0; i--) g[i] = Math.min(g[i], g[i + 1] + at); for (let i = 1; i < n; i++) g[i] = Math.min(g[i], g[i - 1] + re); for (let i = 0; i < n; i++) d[i] *= g[i];
+  }
+};
 // 소리가 처음 커지는 자리(초): 앞의 빈 곳을 건너뛰고 틀 때 씁니다
 const onset = b => { const d = b.getChannelData(0); let p = 0; for (const x of d) p = max(p, Math.abs(x)); for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > p * 0.08) return max(0, i / b.sampleRate - 0.005); return 0; };
 // 말을 걸면 먼저 내는 짧은 목소리: [크기, 바탕 목소리 높이(Hz), 소리가 나는 길이(초)]. 크기는 세 파일의 소리 크기를 맞춘 값입니다
@@ -203,7 +213,7 @@ export const sound = {
     } catch { ac = null; }
   },
   // 효과음을 먼저, 음악은 그다음에 받습니다. 받는 대로 쓸 수 있습니다
-  async load() { for (const k of FILES) { try { const r = await fetch(url(k)); buf[k] = await ac.decodeAudioData(await r.arrayBuffer()); if (k === this.want) this.music(k); } catch { } } },
+  async load() { for (const k of FILES) { try { const r = await fetch(url(k)); const b = await ac.decodeAudioData(await r.arrayBuffer()); if (TAME[k]) tame(b, TAME[k]); buf[k] = b; if (k === this.want) this.music(k); } catch { } } },
   wind() { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.5; const g = ac.createGain(); g.gain.value = 0.05; const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 0.13; lg.gain.value = 0.03; l.connect(lg).connect(g.gain); l.start(); s.connect(f).connect(g).connect(synth); s.start(); },
   hiss(f0, f1, t, v, q = 1) { if (!ac || !this.on) return; const n = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(0.001, n); g.gain.linearRampToValueAtTime(v, n + t * 0.25); g.gain.exponentialRampToValueAtTime(0.001, n + t); s.connect(f).connect(g).connect(synth); s.start(n, Math.random() * 0.5, t + 0.02); },
   tone(f0, f1, t, v, type = 'sine', at = 0) { if (!ac || !this.on) return; const n = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(max(20, f1), n + t); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(0.001, n + t); o.connect(g).connect(synth); o.start(n); o.stop(n + t); },
@@ -217,7 +227,7 @@ export const sound = {
   // 짧은 축하 가락: 그동안 배경음을 낮춥니다
   jingle(k) { if (!ac || !this.on || !buf[k]) return false; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; g.gain.value = JINGLE[k]; s.connect(g).connect(musicBus); s.start(); duck = buf[k].duration; return true; },
   // 이어지는 소리의 크기(0~1): 강물, 모닥불. 매 프레임 불러 부드럽게 따라갑니다
-  ambient(k, v) { if (!ac || !buf[k]) return; v *= AMB[k] ?? 1; let a = amb[k]; if (!a) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.value = 0; let o = s; if (SOFTEN[k]) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = SOFTEN[k]; f.Q.value = 0.5; o = s.connect(f); } o.connect(g).connect(ambBus); s.start(); a = amb[k] = g; } a.gain.setTargetAtTime(v, ac.currentTime, 0.4); },
+  ambient(k, v) { if (!ac || !buf[k]) return; v *= AMB[k] ?? 1; let a = amb[k]; if (!a) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(ambBus); s.start(); a = amb[k] = g; } a.gain.setTargetAtTime(v, ac.currentTime, 0.4); },
   update(dt) { if (!ac) return; duck = max(0, duck - dt); const n = ac.currentTime; master.gain.setTargetAtTime(this.on ? 0.7 : 0, n, 0.05); musicBus.gain.setTargetAtTime(duck > 0 ? 0.1 : 0.42, n, duck > 0 ? 0.08 : 0.6); },
   // 마을 사람이 일하는 소리(모루, 톱, 정, 비, 호미, 젓기). v: 거리에 따른 크기 0~1. 할 때마다 높이를 조금 바꿉니다
   work(k, v) {
