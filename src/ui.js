@@ -89,8 +89,9 @@ export class Dialog {
   get typing() { return this.on && this.at < this.chars.length; }
   finish() { for (; this.at < this.chars.length; this.at++) this.chars[this.at]?.classList.add('on'); this.full(); }
   full() { if (this.page.pick) { this.sel = 0; this.picks.innerHTML = ''; this.page.pick.forEach(([t], i) => { const b = make('button'); b.textContent = t; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.pointerType === 'touch' && this.page.pick[i][3] && this.sel !== i) this.select(i); else this.choose(i); }); b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') this.select(i); }); this.picks.append(b); }); this.select(0, true); this.picks.classList.add('on'); } else { this.more.classList.toggle('end', !this.pages.length); this.more.classList.add('on'); } }
+  // choose: 고른 일(chose)이 제 소리를 내고 true를 돌려주면 정하기 소리는 겹치지 않게 뺍니다
   select(i, quiet) { const n = this.page.pick.length; this.sel = (i + n) % n; [...this.picks.children].forEach((b, k) => b.classList.toggle('sel', k === this.sel)); this.page.pick[this.sel][3]?.(); if (!quiet) this.sound.ui('move'); }
-  choose(i) { const go = this.page.pick[i][1], key = this.page.pick[i][2]; if (key) this.chose?.(key); this.sound.ui('choose'); this.pages = [...(typeof go === 'function' ? go() : go)]; if (this.pages.length) this.show(); else this.close(); }
+  choose(i) { const go = this.page.pick[i][1], key = this.page.pick[i][2]; if (!(key && this.chose?.(key))) this.sound.ui('choose'); this.pages = [...(typeof go === 'function' ? go() : go)]; if (this.pages.length) this.show(); else this.close(); }
   next() { if (!this.on || this.wait > 0) return; if (this.typing) return this.finish(); if (this.page.pick) return this.choose(this.sel); this.sound.ui('next'); if (this.pages.length) this.show(); else this.close(); }
   move(d) { if (this.on && !this.typing && this.page.pick) this.select(this.sel + d); }
   close() { if (!this.on) return; this.on = false; this.box.classList.remove('on'); this.done?.(); }
