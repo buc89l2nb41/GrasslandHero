@@ -44,8 +44,9 @@ export function makePost(renderer, scene, camera, sunLight, water) {
       }
       float lin(vec2 q){return proj.w/(texture2D(dep,q).r*2.-1.+proj.z);}
       // 불 둘레: 데워진 공기가 뒤 풍경을 일렁이게 하고(heat), 불빛이 공기에 번집니다(warm). 불보다 앞에 있는 것은 건드리지 않습니다
-      vec2 heat(float far,vec3 o,vec3 d){ vec2 off=vec2(0.); for(int i=0;i<4;i++){ if(hot[i]<.01)continue; vec3 to=fire[i].xyz-o; float b=dot(to,d),r=fire[i].w; if(b<.3||far<b-.2)continue; vec3 q=d*b-to; q.y-=r*.75; float m=smoothstep(1.,.15,length(q*vec3(1.,.5,1.))/r); if(m<=0.)continue;
-        vec2 k=vec2(dot(q,cam[0].xyz),q.y); float n1=texture2D(uNoise,k*vec2(.15,.085)-vec2(0.,uTime*.17)).g-.5,n2=texture2D(uNoise,k*vec2(.11,.07)+vec2(.4,-uTime*.13)).g-.5; off+=vec2(n1,n2*.6)*m*min(hot[i],1.6)*.20*proj.xy*.5/max(b,6.); } return off; }
+      // 불 바로 뒤에 선 사람은 덜 일렁이고(1m 안 30%, 10m 넘게 떨어진 먼 풍경은 그대로) 전체 세기도 조금 줄였습니다
+      vec2 heat(float far,vec3 o,vec3 d){ vec2 off=vec2(0.); for(int i=0;i<4;i++){ if(hot[i]<.01)continue; vec3 to=fire[i].xyz-o; float b=dot(to,d),r=fire[i].w; if(b<.3||far<b-.2)continue; vec3 q=d*b-to; q.y-=r*.75; float m=smoothstep(1.,.15,length(q*vec3(1.,.5,1.))/r)*mix(.3,1.,smoothstep(1.,10.,far-b)); if(m<=0.)continue;
+        vec2 k=vec2(dot(q,cam[0].xyz),q.y); float n1=texture2D(uNoise,k*vec2(.15,.085)-vec2(0.,uTime*.17)).g-.5,n2=texture2D(uNoise,k*vec2(.11,.07)+vec2(.4,-uTime*.13)).g-.5; off+=vec2(n1,n2*.6)*m*min(hot[i],1.6)*.16*proj.xy*.5/max(b,6.); } return off; }
       vec3 warm(float far,vec3 o,vec3 d){ vec3 s=vec3(0.); for(int i=0;i<4;i++){ if(hot[i]<.01)continue; vec3 to=fire[i].xyz-o; float b=dot(to,d),h=sqrt(max(dot(to,to)-b*b,0.)+.12); s+=vec3(1.,.44,.09)*hot[i]*(atan((far-b)/h)+atan(b/h))/h*.0085*exp(-h*.35); } return s; }
       void main(){float z=lin(v),w=0.; vec3 fr=vec3((v*2.-1.)/proj.xy,-1.),fd=normalize((cam*vec4(fr,0.)).xyz); float far=min(z*length(fr),300.); vec2 ho=heat(far,cam[3].xyz,fd); if(lin(v+ho)<z*.6)ho=vec2(0.); vec4 c=texture2D(pic,v+ho);vec2 s=vec2(0.);for(int i=-1;i<=2;i++)for(int j=-1;j<=2;j++){vec2 q=v+(vec2(i,j)-.5)*px;float g=1./(.02+abs(lin(q)-z)/z*12.);s+=texture2D(ao,q).rg*g;w+=g;}
         float a=mix(1.,s.x/w,power); vec3 col=fogged(c.rgb*mix(vec3(.14,.19,.30),vec3(1.),a),z);
