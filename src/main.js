@@ -96,10 +96,12 @@ async function build() {
 function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); }
 // 그림자용 셰이더는 물체가 그림자 범위에 처음 들어올 때 만들어져 마을 입구에서 화면이 멈췄습니다. 준비 화면에서 그림자를 드리우는 물체를 화면 밖 것까지 한 번 그려 미리 만들어 둡니다(숨은 물체까지 켜면 그래픽 메모리가 넘쳐 오히려 끊깁니다)
 function warmShadows() {
-  const plain = THREE.Object3D.prototype.onBeforeRender, back = [];
-  scene.traverse(o => { if (o.isMesh && o.castShadow && o.frustumCulled && o.onBeforeRender === plain) { back.push(o); o.frustumCulled = false; } });
+  // 숨겨 둔 것(먼 마을 사람·풀·판석)과 화면 밖의 것도 불러오는 동안 한 번 그려 둡니다.
+  // 휴대폰은 처음 그리는 순간에 도형을 올리고 그리는 방식을 준비하느라 1~2초 멈추기 때문입니다 (마을 첫 장면 직전)
+  const plain = THREE.Object3D.prototype.onBeforeRender, back = [], hid = [];
+  scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } if ((o.isMesh || o.isPoints) && o.frustumCulled && o.onBeforeRender === plain) { back.push(o); o.frustumCulled = false; } });
   const S = renderer.shadowMap, auto = S.autoUpdate; S.autoUpdate = S.needsUpdate = true; post.render(0, 0); S.autoUpdate = auto;
-  for (const o of back) o.frustumCulled = true;
+  for (const o of back) o.frustumCulled = true; for (const o of hid) o.visible = false;
 }
 function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; const r = min(devicePixelRatio || 1, 1.5) * game.quality; renderer.setPixelRatio(r); renderer.setSize(w, h, false); post.size(w, h, r); parts.mat.uniforms.scale.value = pollen.material.uniforms.scale.value = h * r / 2 / Math.tan(camera.fov * PI / 360); if (game.ready && !game.title) post.render(game.hurt, cam.punch); } // 크기를 바꾸면 그림판이 지워지므로 바로 한 장 그립니다 (안 그리면 뒤의 하늘색 바탕이 비칩니다)
 
