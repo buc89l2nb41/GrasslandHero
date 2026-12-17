@@ -182,7 +182,7 @@ const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 
 // 마을 사람이 일하는 소리: [크기, 끊는 길이(초, 없으면 끝까지)]. 톱질은 한 번 밀고 당기는 사이에 끊습니다
 const WORK = { anvil: [0.9], saw: [0.8, 0.55], chisel: [0.9], sweep: [0.6], hoe: [1.1], stir: [4] };
 // 메뉴 소리: [파일, 빠르기, 크기, 파일이 없을 때의 합성음 [시작 Hz, 끝 Hz, 길이, 크기]]
-const UI = { move: ['ui_move', 1, 0.45, [520, 500, 0.05, 0.05]], next: ['ui_ok', 1, 0.4, [392, 494, 0.09, 0.06]], choose: ['ui_ok', 1.12, 0.45, [440, 660, 0.12, 0.08]], open: ['ui_open', 1, 1.8, [392, 587, 0.1, 0.07]], close: ['ui_close', 1, 1.4, [494, 370, 0.09, 0.06]] }; // 가방 여닫는 소리는 작게 녹음되어 키웁니다
+const UI = { move: ['ui_move', 1, 0.45, [520, 500, 0.05, 0.05]], next: ['ui_ok', 1, 0.4, [392, 494, 0.09, 0.06]], choose: ['ui_ok', 1.12, 0.45, [440, 660, 0.12, 0.08]], open: ['ui_open', 1, 5, [392, 587, 0.1, 0.07]], close: ['ui_close', 1, 3.5, [494, 370, 0.09, 0.06]] }; // 가방 여닫는 소리는 작게 녹음되어 키웁니다
 const AMB = { fountain: 6 }; // 파일이 작게 녹음된 이어지는 소리는 크기를 키웁니다
 // 소리가 처음 커지는 자리(초): 앞의 빈 곳을 건너뛰고 틀 때 씁니다
 const onset = b => { const d = b.getChannelData(0); let p = 0; for (const x of d) p = max(p, Math.abs(x)); for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > p * 0.08) return max(0, i / b.sampleRate - 0.005); return 0; };
