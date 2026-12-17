@@ -6,6 +6,18 @@ import { DETAIL, TEX } from './textures.js';
 // 휴대폰·태블릿: 오래 켜 두면 뜨거워져 느려지므로 그리는 양을 줄입니다
 export const LITE = !matchMedia('(pointer: fine)').matches || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
 export const SUN = new THREE.Vector3(-0.72, 0.56, -0.42).normalize();
+// 그래픽 카드에 올린 뒤에는 쓰지 않는 사본을 버립니다. 아이폰은 이 사본까지 메모리로 세어 넘치면 페이지를 다시 엽니다.
+// 다시 올리거나(needsUpdate) 읽을(광선 검사 등) 일이 없는 것에만 씁니다. 개수(count)는 그대로 남습니다
+export const forget = function () { this.array = new this.array.constructor(0); };
+export function shed(g, skip = []) { if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox(); for (const k in g.attributes) if (!skip.includes(k)) g.attributes[k].onUpload(forget); g.index?.onUpload(forget); return g; }
+// 압축 텍스처(사람·용사 모델)도 올린 뒤에는 원본 조각을 버립니다
+// 이미 올라간 것(색을 읽으려고 먼저 그린 것)은 바로 버리고, 아직이면 올린 뒤에 버립니다
+export function shedTextures(root, renderer) {
+  const done = new Set(); root.traverse(o => { for (const m of [].concat(o.material ?? [])) for (const t of Object.values(m)) if (t?.isCompressedTexture && !done.has(t)) {
+    done.add(t); const cut = () => { t.mipmaps = t.mipmaps.map(({ width, height }) => ({ width, height, data: new Uint8Array(0) })); t.onUpdate = null; };
+    if (renderer.properties.get(t).__webglTexture && t.version === renderer.properties.get(t).__version) cut(); else t.onUpdate = cut;
+  } });
+}
 
 function noiseTexture() {
   const n = 256, R = rng(77), data = new Uint8Array(n * n * 4);

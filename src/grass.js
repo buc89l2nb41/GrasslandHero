@@ -1,7 +1,7 @@
 // 초원: MapSmith의 풀·꽃 밀도 지도를 따라 아홉 가지 식물을 심습니다.
 // 칸(청크)은 카메라가 다가오면 심고 멀어지면 지웁니다. 거리에 따라 포기 수와 잎의 세밀함을 줄입니다.
 import * as THREE from 'three';
-import { U, COMMON, LITE } from './shared.js';
+import { U, COMMON, LITE, forget } from './shared.js';
 import { height, pathD, riverD, waterY, openness, mask, edge, fbm, noise, rng, smooth, HOUSES, TAU, sin, cos, sqrt, hypot, abs, max, min, floor, onBridge, onDock, trodden, lerp, clamp, paved, town } from './world.js';
 
 const CELL = 16, FAR = 118, PER_M2 = 24;
@@ -209,7 +209,7 @@ export function makeMeadow() {
     const g = new THREE.InstancedBufferGeometry(); for (const k in s.o) g.setAttribute(k, s.o[k]);
     if (col) g.setAttribute('aCol', col); g.setIndex(s.i); g.setAttribute('aPos', a); g.setAttribute('aRnd', b); g.instanceCount = n; g.boundingSphere = sphere; return g;
   };
-  const inst = (l, n) => new THREE.InstancedBufferAttribute(new Float32Array(l), n);
+  const inst = (l, n) => new THREE.InstancedBufferAttribute(new Float32Array(l), n).onUpload(forget); // 칸마다 따로 만드는 배열이라 올린 뒤 버립니다 (바탕 잎 모양은 칸끼리 나눠 쓰므로 남깁니다)
   function* plantChunk(i, j) {
     const cx = i * CELL, cz = j * CELL, mx = cx + CELL / 2, mz = cz + CELL / 2, c = { x: mx, z: mz, y: 0, n: 0, mesh: null, pl: [] };
     if (edge(mx, mz) < -2) return c;

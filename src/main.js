@@ -1,6 +1,6 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
-import { U, SUN, LITE } from './shared.js';
+import { U, SUN, LITE, shedTextures } from './shared.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
 import { makeGround, makeRocks, makePebbles, makeWater } from './terrain.js';
@@ -57,7 +57,7 @@ sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -34, right: 34, 
 const SM = LITE ? 1536 : 3072; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
 scene.add(sun, sun.target, hemi);
 
-let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving, vats, stirrer;
+let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving, vats;
 const stirAt = new THREE.Vector3(), stirDir = new THREE.Vector3();
 const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
@@ -74,7 +74,7 @@ async function build() {
   await say('마을을 짓는 중'); village = makeVillage(); vats = makeVats(village.userData.vats); scene.add(village, vats);
   meadow = makeMeadow(); scene.add(meadow); await body; hero = new Hero(scene); if (!new URLSearchParams(location.search).has('compare')) wakeAt(campNear(0, -37)); // 다리 건너 초원의 야영지에서 시작합니다. 뒤로 마을 쪽 길과 탑이 보입니다
   for (let left = 1, all = 0; left > 0;) { left = meadow.lod(hero.pos, 12); all = max(all, left); await say(`초원에 풀을 심는 중 ${Math.round((1 - left / (all || 1)) * 100)}%`); }
-  await say('용사를 깨우는 중'); folk = makeFolk(scene); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
+  await say('용사를 깨우는 중'); folk = makeFolk(scene); shedTextures(scene, renderer); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
   chief = folk.looks.find(o => o.name === '촌장'); dyer = folk.looks.find(o => o.job === 'stir');
   parts = new Particles(scene); loot = new Loot(scene, { parts, pick: (k, d) => { sound.play(k === 'king' ? 'item' : 'heal'); const I = ITEMS[k], c = new THREE.Color(I.color); showGot(I.name, k, k === 'king' ? 0 : loot.n[k]); parts.burst(d.x, d.y, d.z, 10, { size: 0.05, col: [c.r * 2, c.g * 2, c.b * 2], speed: 2, up: 1, life: 0.5, drag: 2 }); if (k === 'king') banner('왕방울을 얻었습니다', '염색집 주인에게 가져다주세요'); } });
   shop = new DyeShop(loot, { wear: (p, d) => (p === 'cape' ? hero.cape.paint(d.cape) : dyeTunic(d.tunic)), frame: dyeShot, done: (p, d) => { const c = new THREE.Color(d.cape); sound.play('wade'); sound.play('item'); parts.burst(hero.pos.x, hero.pos.y + 1.1, hero.pos.z, 34, { kind: 2, size: 0.06, col: [c.r * 1.5, c.g * 1.5, c.b * 1.5], speed: 2.6, up: 1.6, g: 8, life: 0.8 }); } });
@@ -525,7 +525,7 @@ function frame(real) {
     const A = ATTACKS[hero.combo]; trail.update(dt, hero.hilt, hero.tip, hero.state === 'attack' && hero.t > A.hit[0] - 0.07 && hero.t < A.hit[1] + 0.04, hero.combo === 2, hero.J.armR.getWorldPosition(new THREE.Vector3()));
   }
   U.uHero.value.set(hero.pos.x, hero.pos.y + hero.hop, hero.pos.z); const fxT = held ? real * 0.35 : dt; rings.update(fxT); if (!game.freeze) magic.update(dt, fxT); parts.update(fxT); flyers(game.time); folk.update(game.time, hero.pos, game.winT > 0, camera.position);
-  { const s = (stirrer ??= folk.looks.find(o => o.job === 'stir'))?.a; if (s) { s.updateMatrixWorld(); vats.userData.stir(dt, s.getWorldPosition(stirAt), stirDir.set(0, 1, 0).transformDirection(s.matrixWorld)); } } // 염색집 주인의 막대기를 따라 물감이 돕니다
+  { const s = dyer?.a; if (s) { s.updateMatrixWorld(); vats.userData.stir(dt, s.getWorldPosition(stirAt), stirDir.set(0, 1, 0).transformDirection(s.matrixWorld)); } } // 염색집 주인의 막대기를 따라 물감이 돕니다
   if (game.scene && !game.scene.intro && cam.tk > 0.5) { const e = cam.shot.eye, l = cam.shot.look, d = hypot(l.x - e.x, l.z - e.z) || 1, k = min(d, 22) / d; focus.x = e.x + (l.x - e.x) * k; focus.z = e.z + (l.z - e.z) * k; focus.y = 1.2; } else { focus.x = hero.pos.x; focus.y = hero.pos.y; focus.z = hero.pos.z; }
   village.userData.wheel.rotation.x = game.time * 0.55; village.userData.flag(game.time);
   dropT -= dt; if (dropT <= 0) { dropT = 0.05; const f = village.userData.fountain; if (hypot(f.x - focus.x, f.z - focus.z) < 32) spray(parts); }

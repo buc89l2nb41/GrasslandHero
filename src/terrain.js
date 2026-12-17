@@ -1,7 +1,7 @@
 // 땅, 바위, 강과 호수
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, COMMON, gloss, LITE } from './shared.js';
+import { U, COMMON, gloss, LITE, shed } from './shared.js';
 import { waterMaterial } from './water.js';
 import { makeFountain, POOL_Y } from './fountain.js';
 import { DETAIL } from './textures.js';
@@ -140,7 +140,7 @@ export function makeGround() {
       vec2 h=p-uHero.xz; col*=1.-.38*exp(-dot(h,h)*5.)*(1.-smoothstep(.2,1.4,uHero.y-vWp.y));
       diffuseColor.rgb=col;`).replace('#include <opaque_fragment>', gloss('gW'));
   };
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'ground'; m.frustumCulled = false; m.userData.paving = makePaving(mat); // 판석은 땅과 같은 재질을 입은 입체입니다
+  const m = new THREE.Mesh(shed(g), mat); m.receiveShadow = true; m.name = 'ground'; m.frustumCulled = false; m.userData.paving = makePaving(mat); // 판석은 땅과 같은 재질을 입은 입체입니다
   return m;
 }
 

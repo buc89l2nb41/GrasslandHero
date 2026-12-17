@@ -1,6 +1,7 @@
 // 마을 바닥의 판석을 한 장씩 입체로 만듭니다. 낮은 각도에서도 돌의 높낮이와 파인 틈이 보입니다.
 // 돌의 자리와 윤곽은 terrain.js 셰이더의 flags·paving과 같은 계산이라 그림과 입체가 맞물립니다. 한쪽을 고치면 다른 쪽도 고칩니다
 import * as THREE from 'three';
+import { shed, forget } from './shared.js';
 import { PI, TAU, sin, cos, abs, min, max, lerp, smooth, hypot, rng, height, paved, pathD, openness, mask, waterY, fbm, PLAZA } from './world.js';
 
 export const SINK = 0.026; // 틈 바닥은 원래 땅보다 이만큼 낮고, 돌 윗면은 원래 땅 높이쯤에 옵니다
@@ -66,7 +67,7 @@ export function makePaving(mat) {
   for (let i = Math.floor(-12 / 0.54); i < 73 / 0.54; i++) if (abs((i + 0.5) * 0.54 - 31) > SIDE - 0.6) row('side', 0.54, i, 0, [-34, 17]);
   for (const [key, G] of chunks) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(G.pos, 3)); g.setAttribute('aInfo', new THREE.Float32BufferAttribute(G.info, 3)); g.setAttribute('aMask', new THREE.Float32BufferAttribute(G.msk, 3)); g.setIndex(G.idx); g.computeVertexNormals(); g.computeBoundingSphere(); const full = g.index, low = new THREE.BufferAttribute(new Uint32Array(G.low), 1); // 법선은 촘촘한 돌에서 구해 둘 다 씁니다
-    settle(g, G); g.computeBoundingBox(); g.boundingSphere.radius += 0.1;
+    settle(g, G); g.computeBoundingBox(); g.boundingSphere.radius += 0.1; shed(g); low.onUpload(forget);
     const m = new THREE.Mesh(g, mat), b = g.boundingBox; m.receiveShadow = true; m.renderOrder = -1; m.userData = { b, full, low }; group.add(m); // 땅보다 먼저 그려서 가려진 땅은 계산하지 않습니다
   }
   group.lod = cam => { for (const m of group.children) { const u = m.userData, d = hypot(max(u.b.min.x - cam.x, cam.x - u.b.max.x, 0), max(u.b.min.z - cam.z, cam.z - u.b.max.z, 0)), ix = d < EASE[1] ? u.full : u.low; m.visible = d < EASE[3]; if (m.geometry.index !== ix) m.geometry.setIndex(ix); } };
