@@ -177,6 +177,7 @@ function strikeMonsters() {
 }
 // 마을 사람이 일할 때 튀는 것: 모루의 불똥, 돌가루, 빗자루 먼지
 function workFx(k, x, y, z) {
+  if (k === 'spark') sound.anvil((1 - smooth(2, 22, Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z))) * (game.title ? 0 : 1)); // 깡! 가까울수록 크게, 22m 밖에서는 들리지 않습니다
   if (k === 'spark') for (let i = 0; i < 7; i++) parts.emit(x, y, z, { kind: 0, size: 0.018 + Math.random() * 0.018, col: [3.0, 1.2, 0.3], life: 0.25 + Math.random() * 0.3, vx: (Math.random() - 0.5) * 2.6, vz: (Math.random() - 0.5) * 2.6, vy: 0.8 + Math.random() * 1.6, g: 8, drag: 1 });
   else if (k === 'chip') for (let i = 0; i < 4; i++) parts.emit(x, y, z, { kind: 2, size: 0.012 + Math.random() * 0.012, col: [0.62, 0.58, 0.50], life: 0.5, vx: (Math.random() - 0.5) * 1.4, vz: (Math.random() - 0.5) * 1.4, vy: 0.4 + Math.random() * 0.9, g: 8 });
   else parts.emit(x, y, z, { kind: 1, col: [0.62, 0.55, 0.43], a: 0.16, size: 0.22, grow: 1.3, life: 0.8, vy: 0.22, vx: (Math.random() - 0.5) * 0.5, vz: (Math.random() - 0.5) * 0.5 });

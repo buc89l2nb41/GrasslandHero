@@ -208,6 +208,11 @@ export const sound = {
   // 이어지는 소리의 크기(0~1): 강물, 모닥불. 매 프레임 불러 부드럽게 따라갑니다
   ambient(k, v) { if (!ac || !buf[k]) return; let a = amb[k]; if (!a) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(ambBus); s.start(); a = amb[k] = g; } a.gain.setTargetAtTime(v, ac.currentTime, 0.4); },
   update(dt) { if (!ac) return; duck = max(0, duck - dt); const n = ac.currentTime; master.gain.setTargetAtTime(this.on ? 0.7 : 0, n, 0.05); musicBus.gain.setTargetAtTime(duck > 0 ? 0.1 : 0.42, n, duck > 0 ? 0.08 : 0.6); },
+  // 망치가 모루를 칠 때: 쇠가 부딪는 딱 소리와, 바로 사라지지 않고 울리는 높은 쇳소리(배음이 정수배가 아니라 종처럼 들림)
+  anvil(v) {
+    if (!ac || !this.on || v < 0.01) return; const p = 1 + (Math.random() - 0.5) * 0.04;
+    this.hiss(5200, 2600, 0.035, 0.9 * v, 0.9); this.tone(2150 * p, 2120 * p, 0.55, 0.30 * v, 'sine'); this.tone(3410 * p, 3380 * p, 0.32, 0.16 * v, 'sine'); this.tone(5020 * p, 4990 * p, 0.18, 0.09 * v, 'sine'); this.tone(880 * p, 860 * p, 0.12, 0.22 * v, 'triangle');
+  },
   play(k) {
     if (!ac || !this.on) return; if (buf[k] && FX[k]) { this.file(k); return; } if (JINGLE[k] && this.jingle(k)) return;
     if (k === 'swing') this.hiss(900, 3200, 0.16, 0.5); else if (k === 'heavy') { this.hiss(500, 2600, 0.26, 0.6); } else if (k === 'hit') { this.hiss(2400, 500, 0.1, 0.9); this.tone(230, 70, 0.14, 0.55, 'triangle'); this.tone(120, 45, 0.12, 0.5); }
