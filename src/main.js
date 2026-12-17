@@ -236,7 +236,7 @@ function follow(dt, w) { // 앉을 자리로 걸어갑니다. 직접 움직이�
 function campNear(x, z) { let b = null, q = 1e9; for (const s of SEATS) { const d = hypot(s.fire.x - x, s.fire.z - z); if (d < q - 0.01) { q = d; b = s; } } return b; }
 // 통나무에 앉은 채로 깨어납니다. off: 카메라가 보는 쪽 (용사가 보는 쪽에서 돌린 각도)
 function wakeAt(s, off = 3.5) {
-  const h = hero; Object.assign(h, { goal: null, sit: s, state: 'sit', t: 0.3, from: [s.x, s.z], healT: 1.5, air: false, swim: false, block: false, vy: 0, dip: 0, prone: 0, wet: 0, wetH: 0, depth: 0, surf: -99, lean: 0, combat: 0, yaw: s.yaw, sitK: 1 });
+  const h = hero; Object.assign(h, { goal: null, sit: s, state: 'sit', t: 1, grabT: null, from: [s.x, s.z], healT: 1.5, air: false, swim: false, block: false, vy: 0, dip: 0, prone: 0, wet: 0, wetH: 0, depth: 0, surf: -99, lean: 0, combat: 0, yaw: s.yaw, sitK: 1 });
   h.pos.set(s.x, floorY(s.x, s.z), s.z); h.vel.set(0, 0, 0); h.kv = { x: 0, z: 0 }; game.rise = false; game.buffer = 0; game.want = null; setWake(s.x, s.z, 0, 1, 0, 9); for (let i = 0; i < 24; i++) h.pose(0.04, game.time); // 앉은 자세와 기대 놓은 검, 망토가 자리 잡게
   cam.yaw = s.yaw + off; cam.pitch = 0.14; cam.at.copy(h.pos); cam.zoom = cam.dist; cam.shake = cam.punch = 0; cam.k.set(0, 0, 0); cam.kv.set(0, 0, 0);
 }
@@ -267,7 +267,9 @@ function updateSit(dt, w) {
   h.wet = max(0, (h.wet ?? 0) - dt / 3); if (!h.wet) h.wetH = 0; U.uWet.value.set(h.pos.y + (h.wetH ?? 0), smooth(0, 0.5, h.wet)); updateRings(dt); // 불 옆이라 젖은 옷도 빨리 마릅니다
   if (!down) { if (h.t > 0.5) { h.state = 'idle'; h.sit = null; } return; }
   if (h.hp < h.maxHp && (h.healT -= dt) <= 0) { h.healT = 0.8; h.hp = min(h.maxHp, h.hp + 1); sound.play('heal'); hud(); $('hp').animate?.([{ transform: 'scale(1.12)' }, { transform: 'none' }], 320); }
-  if (h.t > 0.8 && (game.rise || w.l > 0.3 || input.block || game.buffer > 0 || game.want)) { h.state = 'rise'; h.t = 0; h.over = behind(s, w); game.rise = false; game.buffer = 0; game.want = null; }
+  // 일어나려 하면 먼저 통나무에 기대 둔 검과 방패를 손으로 집어 들고(0.75초), 그다음에 일어섭니다
+  if (h.grabT == null && h.t > 0.97 && (game.rise || w.l > 0.3 || input.block || game.buffer > 0 || game.want)) { h.grabT = h.laid ? 0 : 0.75; h.over = behind(s, w); game.rise = false; game.buffer = 0; game.want = null; }
+  if (h.grabT >= 0.75) { h.state = 'rise'; h.t = 0; h.grabT = null; }
 }
 
 // ---------- 마을 사람과 이야기하기 ----------

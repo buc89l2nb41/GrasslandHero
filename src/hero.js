@@ -216,16 +216,35 @@ export class Hero {
     if (on) { this.J.chest.add(a, b); a.position.set(-0.15, 0.22, -0.20); a.rotation.set(0, 0, PI + 0.42); b.position.set(0, -0.08, -0.235); b.rotation.set(0, PI, 0); }
     else { this.J.handR.add(a); this.J.shield.add(b); a.position.set(0, 0, 0.015); a.rotation.set(PI / 2, 0, 0); b.position.set(0, 0, 0); b.rotation.set(0, PI / 2, 0); }
   }
-  // 앉을 때 검과 방패를 통나무에 기대어 두고, 일어나면 다시 듭니다. 손에서 자리까지 이어서 옮깁니다
+  // 앉을 때 검과 방패를 통나무에 기대어 두고, 일어날 때 다시 듭니다. 손이 닿은 순간에 손과 자리 사이를 짧게 잇습니다
   lay(s) {
-    if (!!s === !!this.laid) return; this.laid = s; const J = this.J, g = this.gear = [], aim = (o, parent, x, y, z, rx, ry, rz) => { parent.attach(o); g.push({ o, p: o.position.clone(), q: o.quaternion.clone(), P: V3(x, y, z), Q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)) }); }; this.gearT = 0;
-    if (!s) { aim(this.sword, J.handR, 0, 0, 0.015, PI / 2, 0, 0); aim(this.shieldMesh, J.shield, 0, 0, 0, 0, PI / 2, 0); return; }
+    if (!!s === !!this.laid) return; this.laid = s; const J = this.J, g = this.gear = [], aim = (o, parent, P, Q) => { parent.attach(o); g.push({ o, p: o.position.clone(), q: o.quaternion.clone(), P, Q }); }; this.gearT = 0;
+    if (!s) { aim(this.sword, J.handR, V3(0, 0, 0.015), new THREE.Quaternion().setFromEuler(new THREE.Euler(PI / 2, 0, 0))); aim(this.shieldMesh, J.shield, V3(0, 0, 0), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, PI / 2, 0))); return; }
+    const S = this.spots(s); aim(this.sword, this.root, S.sword.P, S.sword.Q); aim(this.shieldMesh, this.root, S.shield.P, S.shield.Q);
+  }
+  // 통나무에 기대 둘 자리 (용사 기준). hold는 손으로 잡는 곳: 검은 손잡이, 방패는 위쪽 테두리
+  spots(s) {
+    if (this.spotOf?.s === s) return this.spotOf;
     // 땅에 닿는 점 z에서 통나무(축 높이 h, 굵기 r)에 기대는 기울기
     const h = s.y - floorY(s.x, s.z), lean = (z, r) => Math.acos(clamp(r / hypot(z, h))) - Math.atan2(h, z), low = (x, z) => { const c = cos(s.yaw), n = sin(s.yaw); return floorY(s.x + x * c + z * n, s.z - x * n + z * c) - floorY(s.x, s.z); };
-    const a = lean(0.35, s.r + 0.02), b = lean(0.37, s.r + 0.045), q = 0.275;
-    aim(this.sword, this.root, -0.43, low(-0.43, 0.35) + 0.79 * cos(a), 0.35 - 0.79 * sin(a), PI - a, 0.25, 0); aim(this.shieldMesh, this.root, 0.50, low(0.5, 0.37) + q * cos(b), 0.37 - q * sin(b), -b, 0, 0.2);
+    const a = lean(0.35, s.r + 0.02), b = lean(0.37, s.r + 0.045), q = 0.275, Q = (x, y, z) => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z));
+    const sw = V3(-0.43, low(-0.43, 0.35) + 0.79 * cos(a), 0.35 - 0.79 * sin(a)), sh = V3(0.50, low(0.5, 0.37) + q * cos(b), 0.37 - q * sin(b));
+    return this.spotOf = { s, sword: { P: sw, Q: Q(PI - a, 0.25, 0), hold: sw.clone().add(V3(0, 0.07, 0)) }, shield: { P: sh, Q: Q(-b, 0, 0.2), hold: sh.clone().add(V3(-0.02, 0.24 * cos(b), -0.24 * sin(b))) } };
   }
-  carry(dt) { if (!this.gear) return; this.gearT = min(1, this.gearT + dt / 0.42); const e = smooth(0, 1, this.gearT); for (const g of this.gear) { g.o.position.lerpVectors(g.p, g.P, e); g.o.quaternion.slerpQuaternions(g.q, g.Q, e); } if (this.gearT >= 1) this.gear = null; }
+  // 앉은 채로 손목을 용사 기준 자리 at으로 뻗습니다 (w: 얼마나 뻗을지)
+  grasp(S, at, w) {
+    const J = this.J, T = this.tmp ??= { C: new THREE.Quaternion(), q: new THREE.Quaternion(), A: new THREE.Quaternion(), F: new THREE.Quaternion(), m: new THREE.Matrix4(), v: Array.from({ length: 9 }, () => V3()) }, [to, up, fo, pole, x, y, z, n, sh] = T.v, e = S === 'R' ? -1 : 1;
+    T.C.copy(J.spine.quaternion).multiply(J.chest.quaternion).invert();
+    const arm = J['arm' + S], fore = J['fore' + S], L1 = fore.position.length(), L2 = this.reach[S]; arm.getWorldPosition(sh); this.root.worldToLocal(sh);
+    to.copy(at).sub(sh); const d = clamp(to.length(), 0.12, (L1 + L2) * 0.985); to.normalize();
+    const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(max(0, L1 * L1 - a * a)); pole.set(e * 0.8, 0.1, -0.6); pole.addScaledVector(to, -pole.dot(to)).normalize(); // 팔꿈치는 바깥 뒤쪽으로
+    up.copy(to).multiplyScalar(a).addScaledVector(pole, h); fo.copy(to).multiplyScalar(d).sub(up).normalize(); up.normalize();
+    y.copy(up).negate(); z.copy(pole).negate(); z.addScaledVector(y, -z.dot(y)).normalize(); x.crossVectors(y, z); T.A.setFromRotationMatrix(T.m.makeBasis(x, y, z)).multiply(this.straight['arm' + S]);
+    y.copy(fo).negate(); z.crossVectors(x, y).normalize(); T.F.setFromRotationMatrix(T.m.makeBasis(x, y, z));
+    n.set(-e, 0, 0.3); const t = clamp(Math.atan2(n.dot(z) * e, -n.dot(x) * e), -1.25, 1.25); T.F.multiply(T.q.setFromAxisAngle(sh.set(0, 1, 0), t)).multiply(this.straight['fore' + S]); // 손바닥이 잡을 것을 보게
+    T.q.copy(T.A).invert().multiply(T.F); fore.quaternion.slerp(T.q, w); T.q.copy(T.C).multiply(T.A); arm.quaternion.slerp(T.q, w);
+  }
+  carry(dt) { if (!this.gear) return; this.gearT = min(1, this.gearT + dt / 0.24); const e = smooth(0, 1, this.gearT); for (const g of this.gear) { g.o.position.lerpVectors(g.p, g.P, e); g.o.quaternion.slerpQuaternions(g.q, g.Q, e); } if (this.gearT >= 1) this.gear = null; }
   // 헤엄치는 팔: 손목이 물속의 정해진 길을 지나게 어깨와 팔꿈치를 맞춥니다. tilt: 몸이 엎드린 기울기, roll: 옆으로 기운 정도
   paddle(w, tilt, roll) {
     const J = this.J, T = this.tmp ??= { C: new THREE.Quaternion(), q: new THREE.Quaternion(), A: new THREE.Quaternion(), F: new THREE.Quaternion(), m: new THREE.Matrix4(), v: Array.from({ length: 9 }, () => V3()) }, [to, up, fo, pole, x, y, z, n, sh] = T.v, k = pullAt(this.swimT % 1);
@@ -242,7 +261,11 @@ export class Hero {
     }
   }
   pose(dt, time) {
-    const seated = this.state === 'sit' && this.t > 0.22; if (this.state === 'sit' ? seated : this.laid && !(this.state === 'rise' && this.t < 0.12)) this.lay(seated ? this.sit : null); this.carry(dt); this.sitK = (this.sitK ?? 0) + ((seated ? 1 : 0) - (this.sitK ?? 0)) * (1 - Math.exp(-9 * dt));
+    // 앉아서 검과 방패를 내려놓고(put), 일어나기 전에 집어 듭니다(grabT). 둘 다 손을 뻗어 닿는 순간(0.36초)에 옮겨 쥡니다
+    if (this.state !== 'sit') this.grabT = null; else if (this.grabT != null) this.grabT += dt;
+    const seated = this.state === 'sit' && this.t > 0.22, put = this.grabT == null ? this.t - 0.22 : 9, reachU = this.grabT ?? (put >= 0 && put < 0.75 ? put : null), keep = this.grabT == null ? put >= 0.36 : this.grabT < 0.36;
+    const reachW = seated && reachU != null ? smooth(0, 0.32, reachU) * (1 - smooth(0.42, 0.75, reachU)) : 0;
+    if (this.state === 'sit' ? seated : this.laid && !(this.state === 'rise' && this.t < 0.12)) this.lay(seated && keep ? this.sit : null); this.carry(dt); this.sitK = (this.sitK ?? 0) + ((seated ? 1 : 0) - (this.sitK ?? 0)) * (1 - Math.exp(-9 * dt));
     this.stow(this.swim);
     const sp = hypot(this.vel.x, this.vel.z); const vault = this.state === 'rise' && this.over && this.t < 0.34; let P, rate = 14; this.hop = 0; this.roll = 0;
     const breathe = sin(time * 1.9) * 0.018;
@@ -260,7 +283,7 @@ export class Hero {
     } else if (this.state === 'hurt') { P = mix(GUARD, { ...GUARD, spine: [-0.35, 0.2, 0], chest: [-0.2, 0.2, 0], neck: [0.3, 0, 0], armR: [0.3, 0, -0.9], armL: [0.2, 0, 0.9] }, 1 - clamp(this.t / 0.35)); rate = 24; }
     else if (this.state === 'down') { P = { hip: -0.45, spine: [0.5, 0, 0], chest: [0.35, 0, 0], neck: [0.5, 0, 0], armR: [-0.3, 0, -0.2], foreR: [-0.4, 0, 0], handR: [0.4, 0, 0], armL: [-0.5, 0, 0.2], foreL: [-0.7, 0, 0], shield: [0.6, 0, 0], thighR: [0.1, 0, -0.08], shinR: [1.65, 0, 0], thighL: [-1.45, 0, 0.08], shinL: [1.5, 0, 0] }; rate = 7; }
     else if (seated) {
-      const s = this.sit, warm = smooth(0.1, 0.75, sin(time * 0.42 + 0.6)), down = sin(clamp((this.t - 0.22) / 0.6) * PI); P = mix(SIT, WARM, warm); P.spine[0] += down * 0.35; P.chest[0] += breathe * 1.3; P.hip = (s.y + s.r + 0.095 - this.pos.y - this.legs.R.H.y) / 0.9; rate = 8;
+      const s = this.sit, warm = smooth(0.1, 0.75, sin(time * 0.42 + 0.6)), down = sin(clamp((this.t - 0.22) / 0.6) * PI); P = mix(SIT, WARM, warm); P.spine[0] += down * 0.35 + reachW * 0.25; P.chest[0] += breathe * 1.3; P.hip = (s.y + s.r + 0.095 - this.pos.y - this.legs.R.H.y) / 0.9; rate = 8;
       if (warm > 0.5) { const rub = sin(time * 7) * 0.05 * smooth(0.5, 1, warm); P.foreR[0] += rub; P.foreL[0] -= rub; }
     }
     else if (vault) { P = mix(VAULT, VAULT, 0); rate = 22; }
@@ -300,6 +323,7 @@ export class Hero {
       const at = o => stride((((this.phase + o) / TAU) % 1 + 1) % 1, gt, this.legs.R); step = { w: this.go, dir: this.dir, k: gt.k, R: at(0), L: at(PI), yaw: cos(this.phase - 0.15) * lerp(0.10, 0.20, gt.k), roll: cos(this.phase - 0.8) * lerp(0.035, 0.06, gt.k) }; }
     const lean = free && !this.block ? still * (1 - hold) * (0.024 - 0.012 * smooth(0, 1, this.combat)) * clamp(sin(time * 0.47) * 2.2, -1, 1) : 0; this.weight += (lean - this.weight) * (1 - Math.exp(-3 * dt)); J.spine.rotation.z += this.weight * 1.6;
     const tilt = this.prone * (1.24 + 0.09 * sin(this.swimT * TAU)); if (this.swim && this.state !== 'down' && this.prone > 0.02) this.paddle(smooth(0.05, 0.75, this.prone), tilt, this.lean + ls * 0.6);
+    if (reachW > 0.001) { const S = this.spots(this.sit); this.grasp('R', S.sword.hold, reachW); this.grasp('L', S.shield.hold, reachW); }
     this.grip = lerp(this.grip ?? 1, this.swim ? 0.18 : seated ? 0.3 : 1, 1 - Math.exp(-10 * dt)); this.follow(this.cur.hip * 0.9, this.grip, loose ? null : { plant: this.planted, step, sit: seated, land: this.air || vault || kneel ? null : this.land, kneel, sway: this.weight - (step ? step.w * 0.018 * cos(this.phase - 0.8) : 0) }, dt);
     const r = this.root; r.position.copy(this.pos); r.position.y += this.hop; r.rotation.set(0, this.yaw, 0); r.rotateZ(this.lean + ls * 0.6); r.rotateX(lf * 0.45);
     if (this.roll) { r.translateY(0.55); r.rotateX(this.roll); r.translateY(-0.55); }
