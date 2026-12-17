@@ -78,7 +78,8 @@ export class Dialog {
     this.name = b.querySelector('b'); this.text = b.querySelector('p'); this.picks = b.querySelector('.picks'); this.more = b.querySelector('.more'); this.live = make('div', 'live'); this.live.setAttribute('aria-live', 'polite'); b.append(this.live);
     b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (!e.target.closest('.picks')) this.next(); }); b.addEventListener('contextmenu', e => e.preventDefault());
   }
-  open(who, pages, { pitch = 170, page, done, chose } = {}) { this.chose = chose; this.on = true; this.who = who; this.pages = [...pages]; this.pitch = pitch; this.turned = page; this.done = done; this.box.classList.add('on'); this.name.textContent = who; this.wait = 0.45; this.show(); }
+  // wait: 첫 글자가 나오기 전 쉬는 시간. 말을 걸 때 내는 "으흠"이 끝난 뒤에 글이 나오게 합니다
+  open(who, pages, { pitch = 170, page, done, chose, wait = 0 } = {}) { this.chose = chose; this.on = true; this.who = who; this.pages = [...pages]; this.pitch = pitch; this.turned = page; this.done = done; this.box.classList.add('on'); this.name.textContent = who; this.wait = Math.max(0.45, wait); this.show(); }
   show() {
     const p = this.page = this.pages.shift(), src = typeof p === 'string' ? p : p.text; this.text.textContent = ''; this.chars = []; let hot = false, word = null;
     // 낱말째 묶어 두면 글자가 나오는 동안 줄이 바뀌지 않습니다

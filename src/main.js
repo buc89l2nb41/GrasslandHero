@@ -306,7 +306,7 @@ function talkNear() {
 function startTalk(f) {
   if (f.stops) f.walls = f.stops.find(p => hypot(p.x - f.x, p.z - f.z) < 2)?.walls ?? new Float32Array(0);
   const spot = standSpot(f, hero.pos, turnOf(f)); game.talk = { f, spot, t: 0 }; cam.shot = frameShot(f, spot, camera.aspect); f.talk = true; f.nodT = 9; hero.goal = null; keys.clear(); game.buffer = 0; game.want = null; document.body.classList.add('talk');
-  cam.tour = false; dialog.open(f.name, linesFor(f, { left: max(0, GOAL - game.kills), king: !!game.king, done: game.done }), { pitch: PITCH[f.name], page: () => { f.nodT = 0; }, chose: k => { if (k === 'escort') { escort.accept(); sound.play('heal'); banner('길 잃은 노인', '지도의 붉은 점선을 따라 마을까지 바래다주세요'); } }, done: () => { f.talk = f.speak = false; game.talk = null; game.talkCool = 0.5; quests.finish(f); if (f === old) escort.talked(); if (f === dyer) shop.restore(); document.body.classList.remove('talk'); } });
+  cam.tour = false; dialog.open(f.name, linesFor(f, { left: max(0, GOAL - game.kills), king: !!game.king, done: game.done }), { pitch: PITCH[f.name], wait: sound.voice(f.kind, PITCH[f.name]), page: () => { f.nodT = 0; }, chose: k => { if (k === 'escort') { escort.accept(); sound.play('heal'); banner('길 잃은 노인', '지도의 붉은 점선을 따라 마을까지 바래다주세요'); } }, done: () => { f.talk = f.speak = false; game.talk = null; game.talkCool = 0.5; quests.finish(f); if (f === old) escort.talked(); if (f === dyer) shop.restore(); document.body.classList.remove('talk'); } });
 }
 // 색을 고를 때: 망토는 뒷모습, 옷은 앞모습. 고르는 칸이 오른쪽에 있으니 용사를 왼쪽에 둡니다. 둘레를 돌려 보며 가리는 것이 없는 자리를 씁니다
 const ray = new THREE.Raycaster();
