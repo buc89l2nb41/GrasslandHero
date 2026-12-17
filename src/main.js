@@ -31,7 +31,7 @@ import { makeVats } from './dyevat.js';
 
 const focus = { x: 0, y: 0, z: 0 }; // 그림자·등불·물방울을 챙길 자리. 보통은 용사, 마을을 훑어볼 때는 카메라 앞
 const $ = id => document.getElementById(id), wait = () => new Promise(r => { if (document.hidden) { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); } else setTimeout(r, 20); }); // 창이 가려지면 브라우저가 타이머를 늦추므로 다른 길로 기다립니다
-const say = async t => { $('load-text').textContent = t; await wait(); };
+const say = async t => { $('load-text').textContent = t; window.__stage?.(t.replace(/ \d+%$/, '')); await wait(); }; // 단계를 적어 두면 도중에 페이지가 꺼져도 다음에 열 때 어디서 꺼졌는지 압니다
 const GOAL = 10;
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
@@ -86,7 +86,7 @@ async function build() {
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
-  $('load').classList.add('gone'); game.ready = true; last = performance.now(); requestAnimationFrame(loop);
+  $('load').classList.add('gone'); game.ready = true; window.__ready?.(); last = performance.now(); requestAnimationFrame(loop);
 }
 // 그림자용 셰이더는 물체가 그림자 범위에 처음 들어올 때 만들어져 마을 입구에서 화면이 멈췄습니다. 준비 화면에서 그림자를 드리우는 물체를 화면 밖 것까지 한 번 그려 미리 만들어 둡니다(숨은 물체까지 켜면 그래픽 메모리가 넘쳐 오히려 끊깁니다)
 function warmShadows() {
@@ -550,7 +550,12 @@ function tune() {
   gaps.length = 0; game.cap = cap; if (to !== q) { game.quality = to; resize(); }
 }
 // 휴대폰이 다른 앱을 쓰는 사이 그래픽 메모리를 거둬 가면 그림이 되살아나지 않으므로 새로 엽니다
-$('view').addEventListener('webglcontextlost', () => { game.pause = true; const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, 500); });
+// 그림판이 끊기면 다시 불러옵니다. 다만 준비 중에 끊겼거나 1분 안에 또 끊기면 메모리가 모자란 것이니, 다시 불러오기를 되풀이하지 않고 화면에 알립니다
+$('view').addEventListener('webglcontextlost', () => {
+  game.pause = true; let prev = 0; try { prev = +sessionStorage.getItem('gh-lost') || 0; sessionStorage.setItem('gh-lost', Date.now()); } catch { }
+  if (!game.ready || Date.now() - prev < 60000) { window.__report?.('그래픽이 끊겼습니다 (WebGL context lost)', game.ready ? '1분 안에 두 번 끊겼습니다. 그래픽 메모리가 모자란 것 같습니다.' : '준비하는 도중에 끊겼습니다. 그래픽 메모리가 모자란 것 같습니다.'); return; }
+  const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, 500);
+});
 
 // ---------- 화면 글자 ----------
 function hud() {
@@ -574,4 +579,4 @@ function overlay(dt) {
 }
 
 window.__game = { game, sound,get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
-build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; });
+build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });

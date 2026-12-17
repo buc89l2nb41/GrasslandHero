@@ -76,6 +76,68 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 <div class="touch" id="stick"><div id="nub"></div></div>
 <div class="touch" id="acts"><button class="a" data-act="attack" data-icon="sword" aria-label="검"></button><button class="b" data-act="block" data-icon="shield" aria-label="방패"></button><button class="c" data-act="roll" data-icon="roll" aria-label="구르기"></button><button class="d" data-act="fire" data-cool="fire" data-icon="fire" aria-label="파이어볼"></button><button class="e" data-act="bolt" data-cool="bolt" data-icon="bolt" aria-label="라이트닝볼트"></button></div>
 <div id="load"><h2>초원의 용사</h2><p id="load-text">준비 중</p></div>
+<!-- 진단: 게임이 켜지지 않을 때 원인을 화면에 보여 줍니다. 옛 브라우저에서도 돌도록 옛 문법으로 쓰고 게임보다 먼저 읽습니다.
+     window.__report(제목, 내용)로 띄우고, window.__stage(단계)로 지금 단계를 적어 둡니다.
+     휴대폰이 메모리가 모자라 페이지를 통째로 끄면 스크립트가 손쓸 수 없으니, 단계를 저장해 두었다가 다음에 열 때 알려 줍니다. -->
+<style>#diag{position:fixed;left:8px;right:8px;top:8px;z-index:99;max-height:calc(100% - 16px);overflow:auto;padding:12px 14px;background:#1a1410f2;border:1px solid #b79a62;border-radius:6px;color:#efe7d6;font:13px/1.5 system-ui,sans-serif;-webkit-user-select:text;user-select:text;touch-action:auto}#diag b{display:block;color:#e8c46a;font-size:15px;margin-bottom:4px}#diag pre{margin:8px 0;white-space:pre-wrap;word-break:break-all;font:11px/1.45 ui-monospace,Menlo,monospace;color:#d8cfbf}#diag button{margin:4px 8px 0 0;padding:8px 14px;border:1px solid #b79a62;border-radius:4px;background:#2d2a26;color:#efe7d6;font:inherit}</style>
+<script>
+(function () {
+  var KEY = 'gh-stage', box = null, lines = [], t0 = Date.now(), stage = '시작 전';
+  function get() { try { return sessionStorage.getItem(KEY); } catch (e) { return null; } }
+  function put(v) { try { if (v == null) sessionStorage.removeItem(KEY); else sessionStorage.setItem(KEY, v); } catch (e) {} }
+  function device() {
+    var s = [], c, g;
+    s.push('기기: ' + navigator.userAgent);
+    s.push('화면: ' + screen.width + 'x' + screen.height + ' 배율 ' + (window.devicePixelRatio || 1) + (navigator.deviceMemory ? ' 메모리 ' + navigator.deviceMemory + 'GB' : ''));
+    try {
+      c = document.createElement('canvas'); g = c.getContext('webgl2');
+      if (!g) s.push('WebGL2: 없음 (이 브라우저에서는 게임을 그릴 수 없습니다)');
+      else {
+        var i = g.getExtension('WEBGL_debug_renderer_info');
+        s.push('WebGL2: 있음, 그래픽 ' + (i ? g.getParameter(i.UNMASKED_RENDERER_WEBGL) : '?') + ', 최대 텍스처 ' + g.getParameter(g.MAX_TEXTURE_SIZE));
+        var l = g.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
+      }
+    } catch (e) { s.push('WebGL2 확인 실패: ' + e.message); }
+    return s.join('\n');
+  }
+  var seen = {};
+  function show(title, detail) {
+    if (seen[title]) return; seen[title] = 1; // 매 프레임 같은 오류가 나도 한 번만 적습니다
+    lines.push('[' + ((Date.now() - t0) / 1000).toFixed(1) + '초, 단계: ' + stage + '] ' + title + (detail ? '\n' + detail : ''));
+    if (!box) {
+      box = document.createElement('div'); box.id = 'diag';
+      box.innerHTML = '<b>게임이 제대로 켜지지 않았습니다</b>아래 내용을 복사해 보내 주시면 원인을 찾을 수 있습니다.<pre></pre><button type="button" data-k="copy">내용 복사</button><button type="button" data-k="reload">새로 고침</button><button type="button" data-k="close">닫기</button>';
+      box.addEventListener('pointerdown', function (e) { e.stopPropagation(); }, true);
+      box.addEventListener('click', function (e) {
+        var k = e.target.getAttribute && e.target.getAttribute('data-k'); if (!k) return;
+        if (k === 'reload') location.reload();
+        else if (k === 'close') box.style.display = 'none';
+        else { var t = box.querySelector('pre').textContent; try { navigator.clipboard.writeText(t).then(function () { e.target.textContent = '복사했습니다'; }, sel); } catch (x) { sel(); } }
+      });
+      (document.body || document.documentElement).appendChild(box);
+      lines.push(device());
+    }
+    box.style.display = ''; box.querySelector('pre').textContent = lines.join('\n\n');
+  }
+  function sel() { var r = document.createRange(); r.selectNodeContents(box.querySelector('pre')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  window.__report = show;
+  window.__stage = function (s) { stage = s; put(s); };
+  window.__ready = function () { stage = '게임 중'; put('게임 중'); };
+  // 페이지를 정상으로 떠날 때는 지웁니다. 남아 있으면 지난번에 도중에 꺼졌다는 뜻입니다
+  addEventListener('pagehide', function () { put(null); });
+  addEventListener('pageshow', function (e) { if (e.persisted) put(stage); });
+  var prev = get();
+  if (prev) addEventListener('DOMContentLoaded', function () { show('지난번 실행이 \'' + prev + '\' 도중에 꺼졌습니다', '휴대폰이 메모리가 모자라 페이지를 닫았을 가능성이 큽니다. (직접 닫거나 새로 고침했다면 무시해도 됩니다)'); });
+  put('시작 전');
+  addEventListener('error', function (e) {
+    var src = e.target && e.target !== window && (e.target.src || e.target.href);
+    if (src) show('파일을 받지 못했습니다', src);
+    else show('오류: ' + (e.message || '알 수 없음'), (e.filename ? e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno : '') + (e.error && e.error.stack ? '\n' + e.error.stack : ''));
+  }, true);
+  addEventListener('unhandledrejection', function (e) { var r = e.reason; show('오류: ' + ((r && r.message) || r), r && r.stack); });
+  setTimeout(function () { var l = document.getElementById('load'); if (l && !l.classList.contains('gone')) show('40초가 지나도 시작하지 않았습니다', '화면의 글자: ' + (document.getElementById('load-text') || {}).textContent); }, 40000);
+})();
+</script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
