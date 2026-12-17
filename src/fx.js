@@ -176,7 +176,7 @@ export function makeFlyers(scene) { // 나비와 새: 날개 두 장
 let ac, noiseBuf, master, synth, fxBus, musicBus, ambBus;
 const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'ui_open', 'ui_close', 'accept', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'river', 'mill', 'fountain', 'fire_soft', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
 // 소리마다 크기와 음높이 흔들림(센트). 발소리처럼 자주 나는 소리는 더 흔들어 같은 소리로 들리지 않게 합니다
-const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.75, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40], heal: [0.8, 30], notice: [0.85, 120], step_stone: [0.6, 150], step_wood: [0.6, 150], accept: [0.5, 0] };
+const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.75, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40], heal: [0.8, 30], notice: [0.85, 120], step_stone: [0.6, 150], step_wood: [0.6, 150] };
 const JINGLE = { item: 0.8, quest: 0.85, victory: 0.9 };
 const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'ui_open', 'ui_close', 'accept', 'notice', 'step_stone', 'step_wood', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain', 'fire_soft']); // ogg로 바꿔 두지 않은 소리
 // 마을 사람이 일하는 소리: [크기, 끊는 길이(초, 없으면 끝까지)]. 톱질은 한 번 밀고 당기는 사이에 끊습니다
@@ -229,6 +229,11 @@ export const sound = {
   blip(f) {
     if (!ac || !this.on) return; const b = buf.talk; if (!b) return this.tone(f, f * 0.9, 0.065, 0.045, 'triangle');
     b.lead ??= onset(b); const n = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = f / 170; g.gain.setValueAtTime(0.32, n); g.gain.setValueAtTime(0.32, n + 0.06); g.gain.linearRampToValueAtTime(0, n + 0.1); s.connect(g).connect(fxBus); s.start(n, b.lead); s.stop(n + 0.11);
+  },
+  // 퀘스트 받기: 정하기 소리와 같은 결이지만 두 번, 두 번째는 4도 높게 울려 "딩-동"으로 구분되게 합니다
+  accept() {
+    if (!ac || !this.on) return; const b = buf.accept; if (!b) { this.tone(440, 440, 0.15, 0.07, 'triangle'); this.tone(587, 587, 0.3, 0.07, 'triangle', 0.13); return; }
+    const n = ac.currentTime; for (const [at, rate, v] of [[0, 1, 0.5], [0.13, 1.335, 0.55]]) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v; s.connect(g).connect(fxBus); s.start(n + at); }
   },
   ui(k) { const [f, rate, v, t] = UI[k]; if (!ac || !this.on) return; if (!buf[f]) return this.tone(t[0], t[1], t[2], t[3], 'triangle'); const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[f]; s.playbackRate.value = rate; g.gain.value = v; buf[f].lead ??= onset(buf[f]); s.connect(g).connect(fxBus); s.start(0, buf[f].lead); }, // 누르는 순간 바로 나도록 앞의 빈 곳을 건너뜁니다
   // 대화를 시작할 때 "으흠": 사람 종류(man, woman, elder)의 목소리를 그 사람 목소리 높이(pitch)에 맞춰 조금 올리거나 내립니다. 나는 길이(초)를 돌려줍니다
