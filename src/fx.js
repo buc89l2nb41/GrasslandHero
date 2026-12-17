@@ -174,11 +174,12 @@ export function makeFlyers(scene) { // 나비와 새: 날개 두 장
 // 효과음과 음악은 TuneSmith로 만든 파일(public/audio, tools/audio-copy.mjs)을 씁니다. 파일을 받기 전이나 못 받으면 예전처럼 즉석에서 합성합니다
 // 버스: 합성음(synth), 효과음 파일(fx), 음악(music), 물·모닥불 같은 이어지는 소리(amb). 모두 master를 거쳐 M 키로 함께 끕니다
 let ac, noiseBuf, master, synth, fxBus, musicBus, ambBus;
-const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'river', 'campfire', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
+const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'anvil', 'river', 'campfire', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
 // 소리마다 크기와 음높이 흔들림(센트). 발소리처럼 자주 나는 소리는 더 흔들어 같은 소리로 들리지 않게 합니다
 const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.6, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40] };
 const JINGLE = { item: 0.8, quest: 0.85, victory: 0.9 };
-const buf = {}, amb = {}, url = k => import.meta.env.BASE_URL + 'audio/' + k + '.' + (new Audio().canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'mp3');
+const MP3_ONLY = new Set(['anvil']); // ogg로 바꿔 두지 않은 소리
+const buf = {}, amb = {}, url = k => import.meta.env.BASE_URL + 'audio/' + k + '.' + (!MP3_ONLY.has(k) && new Audio().canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'mp3');
 let song = null, duck = 1;
 export const sound = {
   on: true, want: null,
@@ -208,10 +209,9 @@ export const sound = {
   // 이어지는 소리의 크기(0~1): 강물, 모닥불. 매 프레임 불러 부드럽게 따라갑니다
   ambient(k, v) { if (!ac || !buf[k]) return; let a = amb[k]; if (!a) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(ambBus); s.start(); a = amb[k] = g; } a.gain.setTargetAtTime(v, ac.currentTime, 0.4); },
   update(dt) { if (!ac) return; duck = max(0, duck - dt); const n = ac.currentTime; master.gain.setTargetAtTime(this.on ? 0.7 : 0, n, 0.05); musicBus.gain.setTargetAtTime(duck > 0 ? 0.1 : 0.42, n, duck > 0 ? 0.08 : 0.6); },
-  // 망치가 모루를 칠 때: 쇠가 부딪는 딱 소리와, 바로 사라지지 않고 울리는 높은 쇳소리(배음이 정수배가 아니라 종처럼 들림)
+  // 망치가 모루를 칠 때(녹음 같은 효과음 audio/anvil). v: 거리에 따른 크기 0~1. 칠 때마다 높이를 조금 바꿉니다
   anvil(v) {
-    if (!ac || !this.on || v < 0.01) return; const p = 1 + (Math.random() - 0.5) * 0.04;
-    this.hiss(5200, 2600, 0.035, 0.9 * v, 0.9); this.tone(2150 * p, 2120 * p, 0.55, 0.30 * v, 'sine'); this.tone(3410 * p, 3380 * p, 0.32, 0.16 * v, 'sine'); this.tone(5020 * p, 4990 * p, 0.18, 0.09 * v, 'sine'); this.tone(880 * p, 860 * p, 0.12, 0.22 * v, 'triangle');
+    if (!ac || !this.on || v < 0.01 || !buf.anvil) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf.anvil; s.detune.value = (Math.random() * 2 - 1) * 60; g.gain.value = 0.9 * v; s.connect(g).connect(fxBus); s.start();
   },
   play(k) {
     if (!ac || !this.on) return; if (buf[k] && FX[k]) { this.file(k); return; } if (JINGLE[k] && this.jingle(k)) return;
