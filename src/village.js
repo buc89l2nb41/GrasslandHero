@@ -39,6 +39,8 @@ function slim(g) {
   const half = n => { const u = new Uint16Array(n * 4), attr = new THREE.BufferAttribute(u, 4); attr.isFloat16BufferAttribute = true; return { set: (i, v) => { u[i] = THREE.DataUtils.toHalfFloat(v); }, attr }; }; // Float16BufferAttribute는 배열을 베껴 가므로 직접 표시합니다
   pack('normal', n => { const u = new Int8Array(n * 4); return { set: (i, v) => { u[i] = Math.round(Math.max(-1, Math.min(1, v)) * 127); }, attr: new THREE.BufferAttribute(u, 4, true) }; });
   pack('aSize', half); pack('aDamp', half);
+  { const m = A.aMat.array; pack('aLoc', n => { const h = half(n); for (let i = 0; i < n; i++) h.set(i * 4 + 3, m[i]); return h; }); g.deleteAttribute('aMat'); } // 재질 번호는 aLoc의 넷째 칸에 넣습니다
+  pack('color', n => { const h = half(n); for (let i = 0; i < n; i++) h.set(i * 4 + 3, 1); return h; });
   g.computeBoundingSphere(); g.computeBoundingBox(); for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(free); return g;
 }
 class Kit {

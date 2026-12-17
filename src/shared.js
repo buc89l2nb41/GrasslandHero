@@ -12,10 +12,17 @@ export const forget = function () { this.array = new this.array.constructor(0); 
 export function shed(g, skip = []) { if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox(); for (const k in g.attributes) if (!skip.includes(k)) g.attributes[k].onUpload(forget); g.index?.onUpload(forget); return g; }
 // 압축 텍스처(사람·용사 모델)도 올린 뒤에는 원본 조각을 버립니다
 // 이미 올라간 것(색을 읽으려고 먼저 그린 것)은 바로 버리고, 아직이면 올린 뒤에 버립니다
+// 휴대폰 화면에서 사람은 작게 보이므로, 그래픽 카드에 올리기 전에 압축 텍스처의 가장 큰 단계를 버려 메모리를 4분의 1로 줄입니다
+export function shrink(t) {
+  const M = t?.mipmaps; if (!LITE || !t.isCompressedTexture || !(M?.length > 1) || M[0].width <= 1024 || !M[1].data?.length) return;
+  M.shift(); t.image = { width: M[0].width, height: M[0].height };
+}
+export const shrinkAll = root => root.traverse(o => { for (const m of [].concat(o.material ?? [])) for (const t of Object.values(m)) if (t?.isCompressedTexture) shrink(t); });
 export function shedTextures(root, renderer) {
   const done = new Set(); root.traverse(o => { for (const m of [].concat(o.material ?? [])) for (const t of Object.values(m)) if (t?.isCompressedTexture && !done.has(t)) {
     done.add(t); const cut = () => { t.mipmaps = t.mipmaps.map(({ width, height }) => ({ width, height, data: new Uint8Array(0) })); t.onUpdate = null; };
-    if (renderer.properties.get(t).__webglTexture && t.version === renderer.properties.get(t).__version) cut(); else t.onUpdate = cut;
+    const sent = renderer.properties.get(t).__webglTexture; if (!sent) shrink(t);
+    if (sent && t.version === renderer.properties.get(t).__version) cut(); else t.onUpdate = cut;
   } });
 }
 
@@ -181,8 +188,8 @@ export function crafted() {
   mat.customProgramCacheKey = () => 'crafted';
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
-    s.vertexShader = 'attribute vec3 aLoc;attribute vec4 aSize;attribute vec4 aDamp;attribute float aMat;varying vec4 vDamp;varying vec3 vLoc;varying vec4 vSize;varying float vMat;varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-      vLoc=aLoc;vSize=aSize;vMat=aMat;vDamp=aDamp;vWp=(modelMatrix*vec4(transformed,1.)).xyz;`);
+    s.vertexShader = 'attribute vec4 aLoc;attribute vec4 aSize;attribute vec4 aDamp;varying vec4 vDamp;varying vec3 vLoc;varying vec4 vSize;varying float vMat;varying vec3 vWp;\n' + s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vLoc=aLoc.xyz;vSize=aSize;vMat=aLoc.w;vDamp=aDamp;vWp=(modelMatrix*vec4(transformed,1.)).xyz;`);
     s.fragmentShader = 'varying vec4 vDamp;varying vec3 vLoc;varying vec4 vSize;varying float vMat;varying vec3 vWp;\n' + COMMON + DETAIL + s.fragmentShader.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
       int id=int(vMat+.5); vec3 L=vLoc,Z=vSize.xyz; float seed=vSize.w,far=length(vViewPosition),rough=.9,metal=0.,k=1.; vec3 col=diffuseColor.rgb;
       // 지금 보이는 면이 조각의 어느 쪽인지 찾아 그 면 위의 좌표를 씁니다

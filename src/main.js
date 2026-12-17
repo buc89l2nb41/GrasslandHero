@@ -580,10 +580,10 @@ function tune() {
   game.cap = cap; if (to !== q) { game.quality = to; resize(); }
 }
 // 휴대폰이 다른 앱을 쓰는 사이 그래픽 메모리를 거둬 가면 그림이 되살아나지 않으므로 새로 엽니다
-// 그림판이 끊기면 다시 불러옵니다. 다만 준비 중에 끊겼거나 1분 안에 또 끊기면 메모리가 모자란 것이니, 다시 불러오기를 되풀이하지 않고 화면에 알립니다
+// 그림판이 끊기면 한 번만 다시 불러옵니다. 준비 중에 끊겼거나 다시 불러온 뒤 30분 안에 또 끊기면 메모리가 모자란 것이니, 되풀이하지 않고 화면에 알립니다
 $('view').addEventListener('webglcontextlost', () => {
   game.pause = true; let prev = 0; try { prev = +sessionStorage.getItem('gh-lost') || 0; sessionStorage.setItem('gh-lost', Date.now()); } catch { }
-  if (!game.ready || Date.now() - prev < 60000) { window.__report?.('그래픽이 끊겼습니다 (WebGL context lost)', game.ready ? '1분 안에 두 번 끊겼습니다. 그래픽 메모리가 모자란 것 같습니다.' : '준비하는 도중에 끊겼습니다. 그래픽 메모리가 모자란 것 같습니다.'); return; }
+  if (!game.ready || Date.now() - prev < 1800000) { window.__report?.('그래픽이 끊겼습니다 (WebGL context lost)', game.ready ? `다시 불러온 뒤 ${Math.round((Date.now() - prev) / 1000)}초 만에 또 끊겼습니다. 그래픽 메모리가 모자란 것 같습니다.` : '준비하는 도중에 끊겼습니다. 그래픽 메모리가 모자란 것 같습니다.'); return; }
   const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, 500);
 });
 

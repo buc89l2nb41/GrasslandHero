@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { textured } from './shared.js';
+import { textured, shrinkAll } from './shared.js';
 import { PI, sin, clamp, smooth, min, max } from './world.js';
 
 const TALL = 1.74; // 모델의 키가 1이라 이만큼 키웁니다 (m)
@@ -23,13 +23,13 @@ function clothMask(px, S) {
 export const dyeTunic = hex => { if (hex === null) uDye.value.w = 0; else { const c = new THREE.Color(hex); uDye.value.set(c.r, c.g, c.b, 1); } };
 export async function loadHeroBody(renderer) { // 압축한 텍스처(KTX2)와 메시(meshopt)를 풉니다. 해독기는 public/basis
   const base = import.meta.env.BASE_URL, ktx = new KTX2Loader().setTranscoderPath(base + 'basis/').detectSupport(renderer);
-  file = await new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'hero/hero.glb'); ktx.dispose(); tint = readTint(renderer);
+  file = await new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder).loadAsync(base + 'hero/hero.glb'); ktx.dispose(); shrinkAll(file.scene); tint = readTint(renderer);
 }
 
 // 색 그림을 작게 그려 읽습니다. 머리카락이 어디인지 색으로 알아내는 데 씁니다
 function readTint(renderer) {
   let map; file.scene.traverse(o => { if (o.isMesh) map = o.material.map; }); const S = 512, rt = new THREE.WebGLRenderTarget(S, S), px = new Uint8Array(S * S * 4), old = renderer.getRenderTarget();
-  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { m: { value: map } }, vertexShader: 'varying vec2 k;void main(){k=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D m;varying vec2 k;void main(){gl_FragColor=vec4(sqrt(textureLod(m,k,1.).rgb),1.);}', depthTest: false }));
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { m: { value: map }, lod: { value: Math.log2(map.image.width / 1024) } }, vertexShader: 'varying vec2 k;void main(){k=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D m;uniform float lod;varying vec2 k;void main(){gl_FragColor=vec4(sqrt(textureLod(m,k,lod).rgb),1.);}', depthTest: false }));
   q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); renderer.setRenderTarget(rt); renderer.render(sc, new THREE.Camera()); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(old); rt.dispose(); q.geometry.dispose(); q.material.dispose();
   { let sum = 0, n = 0; for (let i = 0; i < px.length; i += 4) { const [r, g, b] = [0, 1, 2].map(c => (px[i + c] / 255) ** 2); if ((b - max(r, g)) / max(b, 0.004) > 0.35 && b > 0.01) { sum += r * 0.3 + g * 0.5 + b * 0.2; n++; } } if (n > 200) uDyeMean.value = sum / n; uCloth.value = clothMask(px, S); }
   const uv = new THREE.Vector2(); return (u, v) => { uv.set(u, v); map.updateMatrix(); uv.applyMatrix3(map.matrix); const i = (min(S - 1, max(0, Math.floor(uv.y * S))) * S + min(S - 1, max(0, Math.floor(uv.x * S)))) * 4; return [px[i] / 255, px[i + 1] / 255, px[i + 2] / 255]; };

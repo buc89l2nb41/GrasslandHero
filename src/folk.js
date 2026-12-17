@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { textured as T } from './shared.js';
+import { textured as T, shrinkAll } from './shared.js';
 import { HOUSES, PLAZA, PI, TAU, sin, cos, abs, min, max, clamp, lerp, smooth, hypot, floorY, height, addSolid } from './world.js';
 import { footfall } from './escort.js';
 
@@ -17,12 +17,12 @@ const files = {}, TALL = { man: 1.80, woman: 1.64, elder: 1.70 };
 export async function loadFolk(renderer) {
   const base = import.meta.env.BASE_URL, ktx = new KTX2Loader().setTranscoderPath(base + 'basis/').detectSupport(renderer), L = new GLTFLoader().setKTX2Loader(ktx).setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(Object.keys(TALL).map(async k => { files[k] = { scene: (await L.loadAsync(`${base}folk/${k}.glb`)).scene }; })); ktx.dispose();
-  for (const f of Object.values(files)) measure(renderer, f);
+  for (const f of Object.values(files)) { shrinkAll(f.scene); measure(renderer, f); }
 }
 // 옷감의 평균 밝기를 잽니다. 물들일 때 원래의 주름과 그늘은 남기고 색만 바꾸는 데 씁니다
 function measure(renderer, f) {
   let map; f.scene.traverse(o => { if (o.isMesh) map = o.material.map; }); const S = 256, rt = new THREE.WebGLRenderTarget(S, S), px = new Uint8Array(S * S * 4), old = renderer.getRenderTarget();
-  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { m: { value: map } }, vertexShader: 'varying vec2 k;void main(){k=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D m;varying vec2 k;void main(){gl_FragColor=vec4(sqrt(textureLod(m,k,2.).rgb),1.);}', depthTest: false }));
+  const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: { m: { value: map }, lod: { value: Math.log2(map.image.width / 512) } }, vertexShader: 'varying vec2 k;void main(){k=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D m;uniform float lod;varying vec2 k;void main(){gl_FragColor=vec4(sqrt(textureLod(m,k,lod).rgb),1.);}', depthTest: false }));
   q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); renderer.setRenderTarget(rt); renderer.render(sc, new THREE.Camera()); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(old); rt.dispose(); q.geometry.dispose(); q.material.dispose();
   const sum = [0, 0], n = [0, 0]; for (let i = 0; i < px.length; i += 4) { const [r, g, b] = [0, 1, 2].map(c => (px[i + c] / 255) ** 2), m = max(r, g, b, 0.01), l = r * 0.3 + g * 0.5 + b * 0.2, a = (min(r, b) - g) / m, t = (min(g, b) - r) / m; if (a > 0.25) { sum[0] += l; n[0]++; } if (t > 0.25) { sum[1] += l; n[1]++; } }
   f.mean = [0, 1].map(i => (n[i] > 50 ? sum[i] / n[i] : 0.12)); f.part = n.map(v => v / S / S);
