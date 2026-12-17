@@ -25,7 +25,7 @@ import { Monster, spawnSpot, kingSpot } from './monsters.js';
 import { Particles, Trail, Rings, makePollen, makeFlyers, makeFlames, sound } from './fx.js';
 import { Magic, SPELLS } from './magic.js';
 import { makePost } from './post.js';
-import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD } from './world.js';
+import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD, paved } from './world.js';
 import { addRing, updateRings, setWake } from './water.js';
 import { spray } from './fountain.js';
 import { makeVats } from './dyevat.js';
@@ -175,12 +175,13 @@ function strikeMonsters() {
     if (dead) kill(m);
   }
 }
-// 마을 사람이 일할 때 튀는 것: 모루의 불똥, 돌가루, 빗자루 먼지
+// 마을 사람이 일할 때 나는 소리와 튀는 것: 모루의 불똥, 돌가루, 빗자루 먼지. 톱, 호미, 젓기는 소리만
+const WORK_SND = { spark: 'anvil', chip: 'chisel', dust: 'sweep' };
 function workFx(k, x, y, z) {
-  if (k === 'spark') sound.anvil((1 - smooth(2, 22, Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z))) * (game.title ? 0 : 1)); // 깡! 가까울수록 크게, 22m 밖에서는 들리지 않습니다
+  sound.work(WORK_SND[k] ?? k, (1 - smooth(2, 22, Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z))) * (game.title ? 0 : 1)); // 가까울수록 크게, 22m 밖에서는 들리지 않습니다
   if (k === 'spark') for (let i = 0; i < 7; i++) parts.emit(x, y, z, { kind: 0, size: 0.018 + Math.random() * 0.018, col: [3.0, 1.2, 0.3], life: 0.25 + Math.random() * 0.3, vx: (Math.random() - 0.5) * 2.6, vz: (Math.random() - 0.5) * 2.6, vy: 0.8 + Math.random() * 1.6, g: 8, drag: 1 });
   else if (k === 'chip') for (let i = 0; i < 4; i++) parts.emit(x, y, z, { kind: 2, size: 0.012 + Math.random() * 0.012, col: [0.62, 0.58, 0.50], life: 0.5, vx: (Math.random() - 0.5) * 1.4, vz: (Math.random() - 0.5) * 1.4, vy: 0.4 + Math.random() * 0.9, g: 8 });
-  else parts.emit(x, y, z, { kind: 1, col: [0.62, 0.55, 0.43], a: 0.16, size: 0.22, grow: 1.3, life: 0.8, vy: 0.22, vx: (Math.random() - 0.5) * 0.5, vz: (Math.random() - 0.5) * 0.5 });
+  else if (k === 'dust') parts.emit(x, y, z, { kind: 1, col: [0.62, 0.55, 0.43], a: 0.16, size: 0.22, grow: 1.3, life: 0.8, vy: 0.22, vx: (Math.random() - 0.5) * 0.5, vz: (Math.random() - 0.5) * 0.5 });
 }
 // ---------- 마법 ----------
 function startCast() {
@@ -226,6 +227,7 @@ function event(k, m) {
   if (k === 'bump') { sound.play('hit'); const y = m.pos.y + m.y + 0.4; parts.emit(m.pos.x, y, m.pos.z, { kind: 3, size: 1.4, life: 0.13, col: [2.1, 1.75, 1.1] }); cam.shake = max(cam.shake, 0.2 * calm); }
   if (k === 'trail') parts.emit(m.pos.x, m.pos.y + m.y + m.r * 0.8, m.pos.z, { kind: 1, col: [0.95, 0.95, 0.88], a: 0.38, size: 0.45, grow: 0.9, life: 0.35 });
   if (k === 'crack') { parts.burst(m.pos.x, m.pos.y + 1.2, m.pos.z, 8, { size: 0.2, col: [2.0, 1.8, 1.5], speed: 6, life: 0.4, drag: 2 }); sound.play('bounce'); cam.shake = max(cam.shake, 0.22 * calm); }
+  if (k === 'notice') sound.play('notice');
   if (k === 'notice') for (let i = -1; i < 2; i++) parts.emit(m.pos.x + cos(cam.yaw) * i * -0.13, m.pos.y + m.r * 2.5, m.pos.z + sin(cam.yaw) * i * 0.13, { kind: 5, size: 0.10, life: 0.32, col: [1.9, 1.2, 0.4], vx: cos(cam.yaw) * i * -1.5, vz: sin(cam.yaw) * i * 1.5, vy: 2.6, drag: 5 }); // 알아챈 순간: 머리 위로 짧은 획 셋
   if (k === 'slam') { rings.add(m.pos.x, m.pos.y, m.pos.z, 4.4, [0.7, 0.9, 2], 0.55); puff(m.pos, 24, 4); sound.play('slam'); impact(0, 0, { shake: 0.55 * smooth(22, 5, hypot(hero.pos.x - m.pos.x, hero.pos.z - m.pos.z)), punch: 0.35 }); if (hypot(hero.pos.x - m.pos.x, hero.pos.z - m.pos.z) < 3.4) hitHero(m, m.K.dmg, true); if (monsters.filter(q => q.minion && q.alive).length < 3 && Math.random() < 0.5) { const a = Math.random() * 6.28, x = m.pos.x + sin(a) * 2.4, z = m.pos.z + cos(a) * 2.4, ok = canStand(x, z) && !inVillage(x, z, 1), q = new Monster(scene, 'slime', ok ? x : m.pos.x, ok ? z : m.pos.z); q.minion = true; q.hp = 1; q.size *= 0.75; monsters.push(q); } }
 }
@@ -472,7 +474,7 @@ function updateHero(dt) {
   if (game.dark > 0 && (game.dark -= dt) <= 0) document.body.classList.remove('dark');
   const h = hero; h.t += dt; h.awake = game.demo || game.started; h.inv = max(0, (h.inv ?? 0) - dt); h.combat = max(0, h.combat - dt); h.rollCool = max(0, (h.rollCool ?? 0) - dt); h.comboT = max(0, (h.comboT ?? 0) - dt); h.kv ??= { x: 0, z: 0 }; game.buffer -= dt; if (game.want && (game.want.t -= dt) < 0) game.want = null;
   if (game.demo) autopilot(dt); else { input.x = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0) + (pad?.x ?? 0); input.z = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0) - (pad?.y ?? 0); input.block = keys.has('block'); }
-  let w = wish(), vx = 0, vz = 0; game.talkCool = max(0, (game.talkCool ?? 0) - dt); if (game.talk) w = stepTalk(dt); else if (game.scene) { w = { l: 0, a: h.yaw }; input.block = false; game.buffer = 0; game.want = null; } if (h.goal) w = follow(dt, w); if (h.state === 'sit' || h.state === 'rise') return updateSit(dt, w); if (h.state === 'idle' && !h.goal && !game.talk && !game.scene) w = around(w); h.push = w.l; h.turn = w.l > 0.05 ? angDiff(h.yaw, w.a) : 0; if (h.skid) { h.skid = false; puff(h.pos, 4, 0.7); sound.play('step'); } h.block = false; if (h.swim && ['attack', 'roll', 'win', 'cast'].includes(h.state)) { h.state = 'idle'; h.slammed = false; }
+  let w = wish(), vx = 0, vz = 0; game.talkCool = max(0, (game.talkCool ?? 0) - dt); if (game.talk) w = stepTalk(dt); else if (game.scene) { w = { l: 0, a: h.yaw }; input.block = false; game.buffer = 0; game.want = null; } if (h.goal) w = follow(dt, w); if (h.state === 'sit' || h.state === 'rise') return updateSit(dt, w); if (h.state === 'idle' && !h.goal && !game.talk && !game.scene) w = around(w); h.push = w.l; h.turn = w.l > 0.05 ? angDiff(h.yaw, w.a) : 0; if (h.skid) { h.skid = false; puff(h.pos, 4, 0.7); sound.play(stepSnd(h.pos)); } h.block = false; if (h.swim && ['attack', 'roll', 'win', 'cast'].includes(h.state)) { h.state = 'idle'; h.slammed = false; }
   const wade = 1 - 0.5 * smooth(0.15, 1.1, h.depth ?? 0), kickK = h.swimT % 1; // 물이 깊을수록 걸음이 느려집니다
   if (h.state === 'attack') {
     const A = ATTACKS[h.combo]; strikeMonsters(); if (h.t < A.hit[1]) { const s = h.step / A.hit[1]; vx = sin(h.yaw) * s; vz = cos(h.yaw) * s; }
@@ -504,7 +506,7 @@ function updateHero(dt) {
   if (abs(fy - h.pos.y) > 6) { h.pos.y = deep > 1.05 ? float : fy; h.air = false; } // 멀리 옮겨졌을 때
   if (h.air) {
     h.vy -= 15 * dt; h.pos.y += h.vy * dt; const ground = deep > 1.05 ? float : fy;
-    if (h.vy < 0 && h.pos.y <= ground) { const hard = clamp(-h.vy / 7, 0.25, 1); h.air = false; h.swim = deep > 1.05; h.dip = h.swim ? 0.5 * hard : 0; if (deep > 0.08) { splash(h.pos.x, h.pos.z, hard); sound.play('splash'); } else { h.pos.y = fy; sound.play('step'); puff(h.pos, 6); } }
+    if (h.vy < 0 && h.pos.y <= ground) { const hard = clamp(-h.vy / 7, 0.25, 1); h.air = false; h.swim = deep > 1.05; h.dip = h.swim ? 0.5 * hard : 0; if (deep > 0.08) { splash(h.pos.x, h.pos.z, hard); sound.play('splash'); } else { h.pos.y = fy; sound.play(stepSnd(h.pos)); puff(h.pos, 6); } }
   } else if (!h.swim && h.pos.y - max(fy, deep > 1.05 ? float : -99) > 0.95) { h.air = true; h.vy = sp > 3 ? 3.4 : 0.6; } // 이보다 낮은 턱은 뛰지 않고 내려딛습니다
   else {
     const was = h.swim; h.swim = deep > (was ? 0.92 : 1.05); if (h.swim && !was) { splash(h.pos.x, h.pos.z, 0.3); sound.play('wade'); }
@@ -520,7 +522,7 @@ function updateHero(dt) {
   if (inW && h.ringT <= 0) { const go = smooth(0.3, 2, sp), a = h.swim ? 0.5 * h.prone : 0.1; h.ringT = lerp(0.95, h.swim ? 0.5 : 0.29, go); addRing(h.pos.x + f1 * a, h.pos.z + f2 * a, lerp(0.05, 0.15, go) * smooth(0, 0.25, h.depth)); }
   if (inW) { h.wetH = max(h.wetH ?? 0, h.swim ? 1.5 : h.depth + 0.06); h.wet = 1; } else { h.wet = max(0, (h.wet ?? 0) - dt / 7); if (!h.wet) h.wetH = 0; if (h.wetH > 0.4 && Math.random() < dt * 26 * h.wet) parts.emit(h.pos.x + (Math.random() - 0.5) * 0.45, h.pos.y + 0.35 + Math.random() * min(0.7, h.wetH), h.pos.z + (Math.random() - 0.5) * 0.45, { kind: 2, col: [0.8, 0.95, 1.05], a: 0.7, size: 0.028, life: 0.5, g: 9 }); }
   U.uWet.value.set(h.swim ? wy + 0.32 : h.pos.y + (h.wetH ?? 0), smooth(0, 0.5, h.wet)); updateRings(dt); h.phase += dt * gait(sp).rate;
-  if (Math.floor(old / PI) !== Math.floor(h.phase / PI) && sp > 1.2 && h.state === 'idle' && !h.swim && !h.air) { if (inW) { sound.play('wade'); const e = Math.floor(h.phase / PI) % 2 ? 0.1 : -0.1; splashLite(h.pos.x + f1 * 0.2 + f2 * e, h.pos.z + f2 * 0.2 - f1 * e, wy, sp / 4); } else if (sp > 2) { sound.play('step'); if (sp > 4) puff(h.pos, 2, 0.6); } }
+  if (Math.floor(old / PI) !== Math.floor(h.phase / PI) && sp > 1.2 && h.state === 'idle' && !h.swim && !h.air) { if (inW) { sound.play('wade'); const e = Math.floor(h.phase / PI) % 2 ? 0.1 : -0.1; splashLite(h.pos.x + f1 * 0.2 + f2 * e, h.pos.z + f2 * 0.2 - f1 * e, wy, sp / 4); } else if (sp > 2) { sound.play(stepSnd(h.pos)); if (sp > 4) puff(h.pos, 2, 0.6); } }
 }
 // 발이나 손이 물을 차는 작은 물 튀김
 function splashLite(x, z, y, s = 0.7) { for (let i = 0; i < 9; i++) { const a = Math.random() * 6.283, v = 0.4 + Math.random() * 1.1 * s; parts.emit(x, y + 0.02, z, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.5, size: 0.016 + Math.random() * 0.03, life: 0.6, vx: sin(a) * v + hero.vel.x * 0.35, vz: cos(a) * v + hero.vel.z * 0.35, vy: 0.7 + Math.random() * 1.5 * s, g: 9.8, drag: 0.4, wet: y }); } for (let i = 0; i < 2; i++) parts.emit(x, y + 0.05, z, { kind: 1, col: [0.92, 0.98, 1], a: 0.3, size: 0.22, grow: 1.2, life: 0.4, vy: 0.4, vx: hero.vel.x * 0.3, vz: hero.vel.z * 0.3 }); }
@@ -557,11 +559,13 @@ let smokeT = 0, dropT = 0;
 // 배경음: 왕슬라임 곁에서는 전투 곡, 마을 안과 마을을 처음 보여 주는 장면에서는 마을 곡, 밖에서는 초원 곡. 왕슬라임을 이긴 직후에는 축하 가락만 납니다
 // 강물과 모닥불 소리는 카메라가 가까울수록 커집니다
 let camps = null;
+const stepSnd = p => (paved(p.x, p.z) > 0.5 ? 'step_stone' : 'step'); // 돌길에서는 딱딱한 발소리
 function updateAudio(dt) {
   const h = hero.pos, c = camera.position, K = game.king, fight = K?.alive && hypot(K.pos.x - h.x, K.pos.z - h.z) < 45;
   if (game.ready) sound.music(fight ? 'boss' : game.winT > 0 ? null : (game.scene && !game.scene.intro) || inVillage(h.x, h.z, 2) ? 'village' : 'field'); sound.update(dt);
   camps ??= village.userData.lamps.filter(l => l.fire >= 1); let f = 0; for (const l of camps) f = max(f, smooth(16, 2, hypot(l.x - c.x, l.z - c.z)));
   sound.ambient('campfire', f * 1.4); sound.ambient('river', smooth(30, 4, riverD(c.x, c.z)) * 0.8);
+  const W = village.userData.wheel.position, F = village.userData.fountain; sound.ambient('mill', smooth(26, 5, hypot(W.x - c.x, W.z - c.z)) * 0.7); sound.ambient('fountain', smooth(16, 2, hypot(F.x - c.x, F.z - c.z)) * 0.8); // 물레방아와 분수는 가까이 가면 들립니다
 }
 function frame(real) {
   // 히트스톱: 거의 멈춤 → 큰 타격 뒤에는 잠깐 느린 동작 → 원래 속도

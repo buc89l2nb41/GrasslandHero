@@ -89,15 +89,15 @@ export class Dialog {
   get typing() { return this.on && this.at < this.chars.length; }
   finish() { for (; this.at < this.chars.length; this.at++) this.chars[this.at]?.classList.add('on'); this.full(); }
   full() { if (this.page.pick) { this.sel = 0; this.picks.innerHTML = ''; this.page.pick.forEach(([t], i) => { const b = make('button'); b.textContent = t; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.pointerType === 'touch' && this.page.pick[i][3] && this.sel !== i) this.select(i); else this.choose(i); }); b.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') this.select(i); }); this.picks.append(b); }); this.select(0, true); this.picks.classList.add('on'); } else { this.more.classList.toggle('end', !this.pages.length); this.more.classList.add('on'); } }
-  select(i, quiet) { const n = this.page.pick.length; this.sel = (i + n) % n; [...this.picks.children].forEach((b, k) => b.classList.toggle('sel', k === this.sel)); this.page.pick[this.sel][3]?.(); if (!quiet) this.sound.tone(520, 500, 0.05, 0.05, 'triangle'); }
-  choose(i) { const go = this.page.pick[i][1], key = this.page.pick[i][2]; if (key) this.chose?.(key); this.sound.tone(440, 660, 0.12, 0.08, 'triangle'); this.pages = [...(typeof go === 'function' ? go() : go)]; if (this.pages.length) this.show(); else this.close(); }
-  next() { if (!this.on || this.wait > 0) return; if (this.typing) return this.finish(); if (this.page.pick) return this.choose(this.sel); this.sound.tone(392, 494, 0.09, 0.06, 'triangle'); if (this.pages.length) this.show(); else this.close(); }
+  select(i, quiet) { const n = this.page.pick.length; this.sel = (i + n) % n; [...this.picks.children].forEach((b, k) => b.classList.toggle('sel', k === this.sel)); this.page.pick[this.sel][3]?.(); if (!quiet) this.sound.ui('move'); }
+  choose(i) { const go = this.page.pick[i][1], key = this.page.pick[i][2]; if (key) this.chose?.(key); this.sound.ui('choose'); this.pages = [...(typeof go === 'function' ? go() : go)]; if (this.pages.length) this.show(); else this.close(); }
+  next() { if (!this.on || this.wait > 0) return; if (this.typing) return this.finish(); if (this.page.pick) return this.choose(this.sel); this.sound.ui('next'); if (this.pages.length) this.show(); else this.close(); }
   move(d) { if (this.on && !this.typing && this.page.pick) this.select(this.sel + d); }
   close() { if (!this.on) return; this.on = false; this.box.classList.remove('on'); this.done?.(); }
   key(e) { const c = e.code; if (['KeyE', 'Space', 'Enter', 'KeyJ', 'NumpadEnter'].includes(c)) this.next(); else if (c === 'Escape') this.close(); else if (c === 'KeyW' || c === 'ArrowUp') this.move(-1); else if (c === 'KeyS' || c === 'ArrowDown') this.move(1); e.preventDefault(); }
   update(dt) {
     if (!this.on) return; if (this.wait > 0) { this.wait -= dt; return; } if (!this.typing) return; this.t -= dt;
-    while (this.t <= 0 && this.typing) { const e = this.chars[this.at++]; if (!e) { this.t += 0.03; continue; } e.classList.add('on'); const c = e.textContent, stop = /[.?!…]/.test(c); this.t += stop ? 0.26 : c === ',' ? 0.14 : 0.036; if (!stop && this.at % 2) { const f = this.pitch * (0.92 + 0.22 * ((c.codePointAt(0) * 7) % 11) / 11); this.sound.tone(f, f * 0.9, 0.065, 0.045, 'triangle'); } } // 글자마다 목소리 높이가 조금씩 다릅니다
+    while (this.t <= 0 && this.typing) { const e = this.chars[this.at++]; if (!e) { this.t += 0.03; continue; } e.classList.add('on'); const c = e.textContent, stop = /[.?!…]/.test(c); this.t += stop ? 0.26 : c === ',' ? 0.14 : 0.036; if (!stop && this.at % 2) { const f = this.pitch * (0.92 + 0.22 * ((c.codePointAt(0) * 7) % 11) / 11); this.sound.blip(f); } } // 글자마다 목소리 높이가 조금씩 다릅니다
     if (!this.typing) this.full();
   }
 }

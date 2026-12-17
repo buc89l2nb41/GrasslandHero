@@ -46,7 +46,7 @@ export class Options {
       const b = e.target.closest('button'); if (!b) { if (e.target === box) this.close(); return; }
       if (b.classList.contains('close')) { this.close(); return; }
       if (b.classList.contains('reload')) { location.reload(); return; }
-      const k = b.parentNode.dataset.k, raw = b.dataset.v; opt[k] = k === 'show' ? raw === 'true' : raw; save(opt); this.mark(); this.sound?.tone(520, 500, 0.05, 0.05, 'triangle'); apply(opt);
+      const k = b.parentNode.dataset.k, raw = b.dataset.v; opt[k] = k === 'show' ? raw === 'true' : raw; save(opt); this.mark(); this.sound?.ui('move'); apply(opt);
     });
     document.body.append(box); this.mark();
   }
