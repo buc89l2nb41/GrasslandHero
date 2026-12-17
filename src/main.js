@@ -25,7 +25,7 @@ import { Monster, spawnSpot, kingSpot } from './monsters.js';
 import { Particles, Trail, Rings, makePollen, makeFlyers, makeFlames, sound } from './fx.js';
 import { Magic, SPELLS } from './magic.js';
 import { makePost } from './post.js';
-import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD, paved, onBridge } from './world.js';
+import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD, paved, onBridge, pathD, trodden, mask } from './world.js';
 import { addRing, updateRings, setWake } from './water.js';
 import { spray } from './fountain.js';
 import { makeVats } from './dyevat.js';
@@ -558,7 +558,10 @@ let smokeT = 0, dropT = 0;
 // 배경음: 왕슬라임 곁에서는 전투 곡, 마을 안과 마을을 처음 보여 주는 장면에서는 마을 곡, 밖에서는 초원 곡. 왕슬라임을 이긴 직후에는 축하 가락만 납니다
 // 강물, 물레방아, 분수, 모닥불 소리는 카메라가 가까울수록 커집니다. 모닥불은 탁탁 튀는 소리가 적은 fire_soft(예전 audio/campfire는 안 씀)
 let camps = null;
-const stepSnd = p => (onDock(p.x, p.z) ? 'step_wood' : onBridge(p.x, p.z) || paved(p.x, p.z) > 0.5 ? 'step_stone' : 'step'); // 나루터 널빤지, 돌다리와 돌길, 그 밖의 풀밭과 흙길
+// 풀이 나지 않는 맨땅: 흙길, 야영지 둘레, 물가(grass.js가 풀을 심지 않는 곳과 같은 기준)
+const bare = (x, z) => { const y = height(x, z), w = waterY(x, z); return pathD(x, z) < 1.6 || trodden(x, z) || y < w + 0.45 || (mask(x, z, 3) > 0.6 && y < w + 2); };
+// 나루터 널빤지, 돌다리와 돌길, 흙길, 그 밖의 풀밭
+const stepSnd = p => (onDock(p.x, p.z) ? 'step_wood' : onBridge(p.x, p.z) || paved(p.x, p.z) > 0.5 ? 'step_stone' : bare(p.x, p.z) ? 'step' : 'step_grass');
 function updateAudio(dt) {
   const h = hero.pos, c = camera.position, K = game.king, fight = K?.alive && hypot(K.pos.x - h.x, K.pos.z - h.z) < 45;
   if (game.ready) sound.music(fight ? 'boss' : game.winT > 0 ? null : (game.scene && !game.scene.intro) || inVillage(h.x, h.z, 2) ? 'village' : 'field'); sound.update(dt);
