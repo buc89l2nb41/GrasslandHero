@@ -64,7 +64,7 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 #optbtn kbd{font-family:system-ui,sans-serif}
 @media (pointer:coarse){#optbtn{right:auto;left:calc(18px + env(safe-area-inset-left));top:calc(146px + env(safe-area-inset-top));width:46px;height:46px}#optbtn svg{width:26px;height:26px}}
 #opts{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:#0b0c0f99;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}#opts.on{opacity:1;visibility:visible}
-#opts .win{width:min(540px,100%);padding:20px 24px 18px;background:#15161af2;border:1px solid var(--line);outline:3px solid #14161b99;color:#efe7d6}
+#opts .win{width:min(540px,100%);max-height:100%;overflow-y:auto;overscroll-behavior:contain;padding:20px 24px 18px;background:#15161af2;border:1px solid var(--line);outline:3px solid #14161b99;color:#efe7d6}
 #opts h3{font:700 20px/1 "Noto Serif KR",Batang,serif;color:var(--gold);letter-spacing:.06em;margin-bottom:12px}
 #opts .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-top:1px solid #b79a6233}#opts .row>span{font-size:15px;font-weight:600}
 #opts .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}

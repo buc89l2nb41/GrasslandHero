@@ -276,16 +276,19 @@ export function makeMeadow() {
       if (!job) { const [, i, j] = want.pop(); job = { key: i + ',' + j, run: plantChunk(i, j) }; }
       const r = job.run.next(); if (r.done) { chunks.set(job.key, r.value); job = null; k++; } else if (performance.now() > end) break;
     }
+    const A = group.amount, far = FAR * A.far;
     for (const c of chunks.values()) {
       if (!c.mesh) continue; const d = max(0, hypot(c.x - cam.x, c.z - cam.z) - CELL * 0.71);
-      c.mesh.visible = d < FAR; for (const q of c.pl) q.visible = d < q.userData.far; if (!c.mesh.visible) continue;
+      c.mesh.visible = d < far; for (const q of c.pl) q.visible = d < q.userData.far * A.far; if (!c.mesh.visible) continue;
       const g = c.g[d < (LITE ? 8 : 18) ? 0 : 1];
-      g.instanceCount = Math.ceil(c.n * min(1, lerp(1.1, 0.09, smooth(9, 66, d)) + 0.02));
+      g.instanceCount = Math.ceil(c.n * A.n * min(1, lerp(1.1, 0.09, smooth(9, 66 * A.far, d)) + 0.02));
       if (c.mesh.geometry !== g) c.mesh.geometry = g;
     }
     return want.length + (job ? 1 : 0);
   };
   group.userData = stat;
+  // 설정의 '풀': n 포기 수 비율, far 보이는 거리 비율
+  group.amount = { n: 1, far: 1 };
   return group;
 }
 // 포기는 칸 안 아무 자리에서나 차례로 뽑혀 이미 뒤섞인 순서입니다. 정렬하지 않고 순번만 매깁니다(휴대폰에서 정렬이 한 프레임에 19ms 걸렸습니다)

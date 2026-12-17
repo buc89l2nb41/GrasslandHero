@@ -1,5 +1,5 @@
-// 설정 창: 화질, 1초에 그릴 장수, 사람 텍스처, 프레임 수 표시. 이 기기에 저장해 둡니다(저장이 막힌 브라우저에서는 이번 실행 동안만)
-const KEY = 'gh-options', DEF = { q: 'auto', fps: 'auto', tex: 'auto', show: false };
+// 설정 창: 화질, 1초에 그릴 장수, 사람 텍스처, 그림자·강물 반사·풀·먼 나무·화면 효과, 프레임 수 표시. 이 기기에 저장해 둡니다(저장이 막힌 브라우저에서는 이번 실행 동안만)
+const KEY = 'gh-options', DEF = { q: 'auto', fps: 'auto', tex: 'auto', refl: 'auto', shadow: 'auto', grass: 'auto', trees: 'auto', fx: 'auto', show: false };
 // 사람 텍스처의 가장 큰 단계(한 변 픽셀)
 export const TEX = { high: 2048, mid: 1024, low: 512 };
 // 브라우저는 남은 메모리를 알려 주지 않으므로 기기 정보로 대략 가립니다.
@@ -29,6 +29,11 @@ const ROWS = [
   ['q', '화질', [['auto', '자동'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']]],
   ['fps', '1초에 그릴 장수', [['auto', '자동'], ['60', '60'], ['30', '30'], ['24', '24']]],
   ['tex', '사람 텍스처', [['auto', '기기에 맞춤'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']]],
+  ['shadow', '그림자', [['auto', '기기에 맞춤'], ['high', '높음'], ['mid', '보통'], ['low', '낮음'], ['off', '끔']]],
+  ['refl', '강물 반사', [['auto', '켬'], ['off', '끔']]],
+  ['grass', '풀', [['auto', '많이'], ['mid', '보통'], ['few', '적게']]],
+  ['trees', '먼 나무', [['auto', '자세히'], ['simple', '단순하게']]],
+  ['fx', '화면 효과', [['auto', '모두'], ['mid', '햇살 줄기 끔'], ['low', '최소']]],
   ['show', '프레임 수 표시', [[false, '끔'], [true, '켬']]],
 ];
 
@@ -39,7 +44,7 @@ export class Options {
     this.opt = opt; this.apply = apply; this.sound = sound; this.on = false; this.texNow = null;
     const box = this.box = document.createElement('div'); box.id = 'opts'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '설정');
     box.innerHTML = `<div class="win"><h3>설정</h3>${ROWS.map(([k, name, vals]) => `<div class="row"><span>${name}</span><div class="seg" data-k="${k}">${vals.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('')}
-      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.</p><p class="redo">사람 텍스처는 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
+      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.<br>화질을 낮춰도 버거우면 아래 항목을 끄거나 줄이세요. 효과가 큰 순서: 강물 반사, 그림자, 풀, 화면 효과, 먼 나무. 화면 효과 최소는 구석 그늘·빛 번짐·햇살 줄기를 모두 끕니다.</p><p class="redo">사람 텍스처는 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
     box.querySelector('.auto-tex').textContent = NAMES[AUTO_TEX];
     box.addEventListener('pointerdown', e => e.stopPropagation());
     box.addEventListener('click', e => {

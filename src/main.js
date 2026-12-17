@@ -85,7 +85,7 @@ async function build() {
   const lilies = makeWaterPlants(); scene.add(lilies);
   water = makeWater(renderer, scene, [meadow, pollen, parts.o, lilies, pebbles, paving]); scene.add(water);
   for (const k of ['slime', 'berry', 'slime', 'shroom', 'berry', 'shroom', 'slime']) { let p; for (let i = 0; i < 20; i++) { p = spawnSpot(hero.pos, monsters); if (hypot(p[0] - hero.pos.x, p[1] - hero.pos.z) > 17) break; } monsters.push(new Monster(scene, k, ...p)); }
-  post = makePost(renderer, scene, camera, sun, water); resize(); addEventListener('resize', resize);
+  post = makePost(renderer, scene, camera, sun, water); applyLook(); resize(); addEventListener('resize', resize);
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
@@ -452,7 +452,18 @@ const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
   game.quality = roof = QUAL[opt.q] ?? AUTO_Q; cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap;
-  $('fps').classList.toggle('on', !!opt.show); if (post) resize();
+  $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize();
+}
+// 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과. 자동은 기기에 맞춘 원래 값입니다
+let shadowEvery = LITE ? 2 : 1;
+function applyLook() {
+  const sh = opt.shadow === 'auto' ? (LITE ? 'mid' : 'high') : opt.shadow, size = { high: 3072, mid: 1536, low: 1024 }[sh];
+  shadowEvery = { high: 1, mid: 2, low: 3 }[sh] ?? 1; sun.castShadow = sh !== 'off';
+  if (size && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  if (water) water.off = opt.refl === 'off';
+  if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[opt.grass === 'auto' ? 'many' : opt.grass]);
+  if (trees) { trees.near = opt.trees === 'simple' ? 2 : 1; trees.relod(); }
+  if (post) post.look(opt.fx === 'auto' ? 'high' : opt.fx);
 }
 let noteT = 0;
 function note(t) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), 2800); }
@@ -590,7 +601,8 @@ function frame(real) {
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 
     const w = village.userData.wheel.position, wy = w.y - 1.45; if (hypot(w.x - focus.x, w.z - focus.z) < 60) for (let i = 0; i < 4; i++) { const a = Math.random() * PI, r = 2.1; parts.emit(w.x + (Math.random() - 0.5) * 1.1, w.y + sin(a) * r, w.z + cos(a) * r, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.8, size: 0.03 + 0.03 * Math.random(), life: 1.4, vz: -cos(a) * 0.4, g: 9.8, drag: 0.2, wet: wy }); } } // 물레방아: 올라간 물받이에서 물방울이 떨어집니다(연기처럼 보이는 김은 쓰지 않음)
   updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
-  game.hurt = max(0, game.hurt - real * 1.4); if (LITE) { const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = (cap && cap <= 30) || beat++ % 2 === 0; } else water.reflect(camera); post.render(game.hurt, cam.punch); overlay(real);
+  // 그림자 지도는 shadowEvery 장에 한 번 새로 그립니다(1초에 30장 이하로 그릴 때는 2장 간격도 매번으로). 반사를 그릴 때는 새로 그리지 않습니다
+  game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
 }
 // cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다), shown 프레임 수 표시용 셈
 let last = 0, due = 0, slow = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps, tick = 0, gaps = [], roof = game.quality, good = 0, bad = 0, shown = { n: 0, t: 0 };

@@ -241,7 +241,10 @@ export function makeWater(renderer, scene, hide) {
   // 수면에 비친 풍경을 먼저 그립니다 (풀은 빼서 가볍게). 카메라 앞쪽 강물의 높이를 거울 면으로 씁니다.
   const vcam = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), qv = new THREE.Vector4(), up = new THREE.Vector3(0, 1, 0);
   const look = new THREE.Vector3(), cp = new THREE.Vector3(), dir = new THREE.Vector3();
+  // water.off: 설정에서 강물 반사를 끄면 장면을 한 번 더 그리지 않고 하늘만 비춥니다
+  water.off = false;
   water.reflect = camera => {
+    if (water.off) { mat.uniforms.seen.value = 0; pool.userData.seen.value = 0; return; }
     camera.updateMatrixWorld(); cp.setFromMatrixPosition(camera.matrixWorld); dir.set(0, 0, -1).transformDirection(camera.matrixWorld);
     let best = 1e9, h = LAKE; for (const r of RIVER) { const d = hypot(r.x - cp.x - dir.x * 11, r.z - cp.z - dir.z * 11); if (d < best) { best = d; h = r.y; } }
     // 분수 가까이에서는 거울을 분수의 수면에 맞추고, 멀어지면 강으로 되돌립니다. 바뀌는 순간에는 둘 다 하늘만 비춥니다

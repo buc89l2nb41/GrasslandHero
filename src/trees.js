@@ -173,7 +173,8 @@ export function makeTrees() {
   }
   forestFloor(sets, mesh, wood, o);
   // 카메라가 몇 걸음 움직일 때마다 가까운 나무와 먼 나무를 다시 나눕니다.
-  let ox = 1e9, oz = 1e9;
+  // group.near: 설정의 '먼 나무'. 1보다 크면 그만큼 더 가까이에서 단순한 모양으로 바꿉니다. 바꾸면 relod()로 다시 나눕니다
+  let ox = 1e9, oz = 1e9; group.near = 1; group.relod = () => { ox = oz = 1e9; };
   group.lod = cam => {
     if (hypot(cam.x - ox, cam.z - oz) < 4) return; ox = cam.x; oz = cam.z;
     for (const s of sets) {
@@ -181,7 +182,7 @@ export function makeTrees() {
       for (const m of all) m.count = 0;
       for (const t of s.list) {
         const d = hypot(t.x - ox, t.z - oz); if (d > s.far) continue; if (s.only) { put(s.only, t, t.col); continue; }
-        put(s.tiers[tierAt(d * s.rate)], t, t.col); if (d < 62) put(s.shade, t, t.col); if (s.wood) put(s.wood[d < 62 ? 0 : 1], t, t.wood);
+        put(s.tiers[tierAt(d * s.rate * group.near)], t, t.col); if (d * group.near < 62) put(s.shade, t, t.col); if (s.wood) put(s.wood[d * group.near < 62 ? 0 : 1], t, t.wood);
       }
       for (const m of all) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     }
