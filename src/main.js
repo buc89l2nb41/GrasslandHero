@@ -132,11 +132,10 @@ function press(k) {
     const d = wish(); if (d.l > 0.1) hero.yaw = d.a; hero.state = 'roll'; hero.t = 0; hero.rollCool = 0.62; sound.play('roll'); puff(hero.pos, 6);
   }
 }
-// 물보라: 왕관처럼 튀는 물방울과 뽀얀 물안개, 퍼지는 고리. s는 세기
+// 물보라: 왕관처럼 튀는 물방울과 퍼지는 고리. s는 세기. 뽀얀 물안개는 연기처럼 보여 쓰지 않습니다
 function splash(x, z, s) {
   const y = waterY(x, z), n = Math.round(10 + 34 * s);
   for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, q = 0.25 * (0.4 + s), v = (0.7 + Math.random() * 1.5) * (0.5 + s), e = Math.random(); parts.emit(x + sin(a) * q, y + 0.03, z + cos(a) * q, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.8, size: (0.022 + 0.04 * e * e) * (0.7 + s * 0.6), life: 0.9, vx: sin(a) * v, vz: cos(a) * v, vy: (1.2 + Math.random() * 2.6) * (0.45 + s * 0.75), g: 9.8, drag: 0.4, wet: y }); }
-  for (let i = 0; i < 4 + 10 * s; i++) { const a = Math.random() * 6.283; parts.emit(x + sin(a) * 0.2, y + 0.08, z + cos(a) * 0.2, { kind: 1, col: [0.66, 0.80, 0.86], a: 0.15, size: 0.22 + 0.22 * s, grow: 1.2, life: 0.4, vx: sin(a) * (0.6 + s), vz: cos(a) * (0.6 + s), vy: 0.5 + 1.5 * s, g: 4 }); }
   // 왕관: 굵은 물줄기가 한 바퀴 둘러 솟습니다. 높이는 제각각
   for (let i = 0, k = Math.round(8 + 14 * s); i < k; i++) { const a = (i + Math.random() * 0.7) / k * 6.283, v = (0.9 + 0.5 * Math.random()) * (0.5 + s), up = (1.5 + 1.9 * Math.random()) * (0.5 + 0.7 * s); for (let j = 0; j < 3; j++) parts.emit(x + sin(a) * 0.22, y + 0.02, z + cos(a) * 0.22, { kind: 2, col: [0.62, 0.84, 0.92], a: 0.6, size: (0.075 - 0.018 * j) * (0.6 + 0.6 * s), life: 0.8, vx: sin(a) * v * (1 - j * 0.12), vz: cos(a) * v * (1 - j * 0.12), vy: up * (1 - j * 0.2), g: 9.8, drag: 0.3, wet: y }); }
   addRing(x, z, 0.14 + 0.26 * s);
@@ -525,7 +524,7 @@ function updateHero(dt) {
   if (Math.floor(old / PI) !== Math.floor(h.phase / PI) && sp > 1.2 && h.state === 'idle' && !h.swim && !h.air) { if (inW) { sound.play('wade'); const e = Math.floor(h.phase / PI) % 2 ? 0.1 : -0.1; splashLite(h.pos.x + f1 * 0.2 + f2 * e, h.pos.z + f2 * 0.2 - f1 * e, wy, sp / 4); } else if (sp > 2) { sound.play(stepSnd(h.pos)); if (sp > 4) puff(h.pos, 2, 0.6); } }
 }
 // 발이나 손이 물을 차는 작은 물 튀김
-function splashLite(x, z, y, s = 0.7) { for (let i = 0; i < 9; i++) { const a = Math.random() * 6.283, v = 0.4 + Math.random() * 1.1 * s; parts.emit(x, y + 0.02, z, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.5, size: 0.016 + Math.random() * 0.03, life: 0.6, vx: sin(a) * v + hero.vel.x * 0.35, vz: cos(a) * v + hero.vel.z * 0.35, vy: 0.7 + Math.random() * 1.5 * s, g: 9.8, drag: 0.4, wet: y }); } for (let i = 0; i < 2; i++) parts.emit(x, y + 0.05, z, { kind: 1, col: [0.92, 0.98, 1], a: 0.3, size: 0.22, grow: 1.2, life: 0.4, vy: 0.4, vx: hero.vel.x * 0.3, vz: hero.vel.z * 0.3 }); }
+function splashLite(x, z, y, s = 0.7) { for (let i = 0; i < 9; i++) { const a = Math.random() * 6.283, v = 0.4 + Math.random() * 1.1 * s; parts.emit(x, y + 0.02, z, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.5, size: 0.016 + Math.random() * 0.03, life: 0.6, vx: sin(a) * v + hero.vel.x * 0.35, vz: cos(a) * v + hero.vel.z * 0.35, vy: 0.7 + Math.random() * 1.5 * s, g: 9.8, drag: 0.4, wet: y }); } }
 const look = new THREE.Vector3(), eye = new THREE.Vector3();
 function updateCamera(dt) {
   cam.idle += dt; cam.yaw += ((keys.has('cl') ? 1 : 0) - (keys.has('cr') ? 1 : 0)) * 2.2 * dt; if (keys.has('cl') || keys.has('cr')) cam.idle = 0;
