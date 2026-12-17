@@ -214,6 +214,7 @@ export function makeMeadow() {
     const cx = i * CELL, cz = j * CELL, mx = cx + CELL / 2, mz = cz + CELL / 2, c = { x: mx, z: mz, y: 0, n: 0, mesh: null, pl: [] };
     if (edge(mx, mz) < -2) return c;
     const R = rng(((i + 500) * 7919 + (j + 500) * 104729) | 0), P = [], Q = [], S = SPECIES.map(() => ({ p: [], q: [], c: [] }));
+    let t0 = performance.now(); const late = () => performance.now() - t0 > 1.2; // 64포기마다 쉬면 한 번에 15~25ms가 걸리기도 해서, 개수가 아니라 걸린 시간(1.2ms)으로 쉽니다
     // 칸 안의 경사를 성긴 격자로 미리 재 둡니다.
     const L = 9, st = CELL / (L - 1), hs = []; for (let b = 0; b < L; b++) for (let a = 0; a < L; a++) hs.push(height(cx + a * st, cz + b * st));
     const steep = (x, z) => { const a = min(L - 2, floor((x - cx) / st)), b = min(L - 2, floor((z - cz) / st)), k = b * L + a; return hypot(hs[k + 1] - hs[k], hs[k + L] - hs[k]) / st; };
@@ -231,7 +232,7 @@ export function makeMeadow() {
     };
     const n = floor(CELL * CELL * PER_M2);
     for (let k = 0; k < n; k++) {
-      if (k % 64 === 63) yield; const x = cx + R() * CELL, z = cz + R() * CELL, lump = noise(x * 1.55 + 40, z * 1.55 + 9) * 0.7 + noise(x * 0.45, z * 0.45 + 70) * 0.3; if (R() > 0.16 + smooth(0.31, 0.55, lump)) continue; const s = spot(x, z); if (!s) continue; // 포기로 뭉치고 사이는 흙이 보입니다
+      if ((k & 7) === 7 && late()) { yield; t0 = performance.now(); } const x = cx + R() * CELL, z = cz + R() * CELL, lump = noise(x * 1.55 + 40, z * 1.55 + 9) * 0.7 + noise(x * 0.45, z * 0.45 + 70) * 0.3; if (R() > 0.16 + smooth(0.31, 0.55, lump)) continue; const s = spot(x, z); if (!s) continue; // 포기로 뭉치고 사이는 흙이 보입니다
       const open = openness(x, z); if (R() > 0.22 + 0.78 * smooth(0.5, 0.82, open)) continue; // 나무 밑은 성기게
       const tall = fbm(x * 0.05 + 31, z * 0.05 + 7, 2), g = mask(x, z, 0);
       let h = lerp(0.27, 0.44, smooth(0.4, 0.75, tall)) * lerp(0.62, 1.30, smooth(0.3, 0.75, lump)) * (0.75 + 0.45 * R()) * lerp(0.85, 1.05, smooth(0.2, 0.75, g)); // 짧고 고른 풀밭
@@ -240,7 +241,7 @@ export function makeMeadow() {
     }
     const m = floor(CELL * CELL * 4.2);
     for (let k = 0; k < m; k++) {
-      if (k % 48 === 47) yield; const x = cx + R() * CELL, z = cz + R() * CELL, f = mask(x, z, 1), patch = fbm(x * 0.07 + 70, z * 0.07 + 15, 3) + 0.17 * smooth(7, 2.5, pathD(x, z)) * smooth(0, 8, z) * smooth(60, 40, hypot(x, z - 20));
+      if ((k & 7) === 7 && late()) { yield; t0 = performance.now(); } const x = cx + R() * CELL, z = cz + R() * CELL, f = mask(x, z, 1), patch = fbm(x * 0.07 + 70, z * 0.07 + 15, 3) + 0.17 * smooth(7, 2.5, pathD(x, z)) * smooth(0, 8, z) * smooth(60, 40, hypot(x, z - 20));
       // 꽃밭은 밀도 지도와 무늬가 겹치는 곳에 모이고, 이삭풀과 넓은잎은 그 사이를 채웁니다.
       let kind = -1; const bank = dry ? 0 : smooth(20, 14.5, riverD(x, z)) * smooth(0.42, 0.58, noise(x * 0.5 + 11, z * 0.5 + 4)); // 물가에는 이삭, 별꽃, 들꽃, 둥근 잎이 모입니다
       if (R() < bank * 0.5) kind = [4, 4, 4, 6, 6, 0, 7][floor(R() * 7)];
@@ -251,7 +252,7 @@ export function makeMeadow() {
       const s = spot(x, z); if (!s) continue; const K = SPECIES[kind], T = S[kind], col = K.cols[R() < 0.7 ? 0 : floor(R() * K.cols.length)];
       T.p.push(x, s.y - 0.02, z, (K.h[0] + K.h[1] * R()) * 0.78 * lerp(0.62, 1, smooth(1.3, 3.4, s.pd))); T.q.push(R() * TAU, R(), R(), openness(x, z)); T.c.push(...col);
     }
-    if (!P.length) return c; yield;
+    if (!P.length) return c; yield; t0 = performance.now();
     const sphere = new THREE.Sphere(new THREE.Vector3(mx, (lo + hi) / 2, mz), hypot(CELL * 0.72, (hi - lo) / 2 + 1) + 0.6), a = inst(P, 4), b = inst(Q, 4);
     sortByRank(a.array, b.array); // 멀면 앞부분만 그려도 되게 남는 순위로 정렬
     yield;
@@ -287,8 +288,7 @@ export function makeMeadow() {
   group.userData = stat;
   return group;
 }
+// 포기는 칸 안 아무 자리에서나 차례로 뽑혀 이미 뒤섞인 순서입니다. 정렬하지 않고 순번만 매깁니다(휴대폰에서 정렬이 한 프레임에 19ms 걸렸습니다)
 function sortByRank(a, b) {
-  const n = b.length / 4, order = Array.from({ length: n }, (_, i) => i).sort((i, j) => b[i * 4 + 1] - b[j * 4 + 1]);
-  const A = a.slice(), B = b.slice();
-  order.forEach((s, i) => { for (let k = 0; k < 4; k++) { a[i * 4 + k] = A[s * 4 + k]; b[i * 4 + k] = B[s * 4 + k]; } b[i * 4 + 1] = i / n; });
+  const n = b.length / 4; for (let i = 0; i < n; i++) b[i * 4 + 1] = i / n;
 }

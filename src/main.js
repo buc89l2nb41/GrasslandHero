@@ -83,8 +83,15 @@ async function build() {
   post = makePost(renderer, scene, camera, sun, water); resize(); addEventListener('resize', resize);
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
-  await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); magic.ready(); frame(0.016); await wait();
+  await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
   $('load').classList.add('gone'); game.ready = true; last = performance.now(); requestAnimationFrame(loop);
+}
+// 그림자용 셰이더는 물체가 그림자 범위에 처음 들어올 때 만들어져 마을 입구에서 화면이 멈췄습니다. 준비 화면에서 그림자를 드리우는 물체를 화면 밖 것까지 한 번 그려 미리 만들어 둡니다(숨은 물체까지 켜면 그래픽 메모리가 넘쳐 오히려 끊깁니다)
+function warmShadows() {
+  const plain = THREE.Object3D.prototype.onBeforeRender, back = [];
+  scene.traverse(o => { if (o.isMesh && o.castShadow && o.frustumCulled && o.onBeforeRender === plain) { back.push(o); o.frustumCulled = false; } });
+  const S = renderer.shadowMap, auto = S.autoUpdate; S.autoUpdate = S.needsUpdate = true; post.render(0, 0); S.autoUpdate = auto;
+  for (const o of back) o.frustumCulled = true;
 }
 function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; const r = min(devicePixelRatio || 1, 1.5) * game.quality; renderer.setPixelRatio(r); renderer.setSize(w, h, false); post.size(w, h, r); parts.mat.uniforms.scale.value = pollen.material.uniforms.scale.value = h * r / 2 / Math.tan(camera.fov * PI / 360); }
 
@@ -540,5 +547,5 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
+window.__game = { game, get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
 build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; });
