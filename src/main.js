@@ -85,10 +85,11 @@ async function build() {
   const lilies = makeWaterPlants(); scene.add(lilies);
   water = makeWater(renderer, scene, [meadow, pollen, parts.o, lilies, pebbles, paving]); scene.add(water);
   for (const k of ['slime', 'berry', 'slime', 'shroom', 'berry', 'shroom', 'slime']) { let p; for (let i = 0; i < 20; i++) { p = spawnSpot(hero.pos, monsters); if (hypot(p[0] - hero.pos.x, p[1] - hero.pos.z) > 17) break; } monsters.push(new Monster(scene, k, ...p)); }
-  post = makePost(renderer, scene, camera, sun, water); applyLook(); resize(); addEventListener('resize', resize);
+  post = makePost(renderer, scene, camera, sun, water); applyOptions(); addEventListener('resize', resize);
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
+  if (!tuned) { await say('이 기기에 맞는 화질을 고르는 중'); await calibrate(); } options.autoLook(lookWords());
   shots = SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s); near.tris = []; // 마을 첫 장면의 카메라 자리를 미리 골라 둡니다 (일하는 자리에 서 있는 사람들)
   game.ready = true; window.__ready?.(); markRun('play'); begin();
 }
@@ -451,19 +452,55 @@ const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle
 // 게임 중에 열면 세상을 멈춥니다
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
-  game.quality = roof = QUAL[opt.q] ?? AUTO_Q; cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap;
-  $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize();
+  game.quality = roof = QUAL[opt.q] ?? tuned?.q ?? AUTO_Q; cap = opt.fps === 'auto' ? (tuned?.cap ?? (LITE ? 60 : 0)) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap; lookLv = tuned?.level ?? 0;
+  $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize(); if (tuned) options.autoLook(lookWords());
 }
-// 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과. 자동은 기기에 맞춘 원래 값입니다
-let shadowEvery = LITE ? 2 : 1;
+// 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과.
+// 자동인 항목은 단계(lookLv)를 따릅니다. 0이 모두 켬이고, 효과가 큰 순서(강물 반사 → 그림자 → 풀·화면 효과 → 먼 나무)로 줄입니다. 직접 고른 항목은 그대로 둡니다
+const AUTO_SH = LITE ? 'mid' : 'high', LOOKS = [{}, { refl: 'off' }, { refl: 'off', shadow: 'down' }, { refl: 'off', shadow: 'down', grass: 'mid', fx: 'mid' }, { refl: 'off', shadow: 'low', grass: 'few', fx: 'low', trees: 'simple' }];
+const FULL = { refl: 'on', grass: 'many', trees: 'detail', fx: 'high' };
+let shadowEvery = LITE ? 2 : 1, lookLv = 0;
+function lookOf(k, lv = lookLv) { if (opt[k] !== 'auto') return opt[k]; const v = LOOKS[lv][k]; if (k === 'shadow') return v === 'down' ? (AUTO_SH === 'high' ? 'mid' : 'low') : v ?? AUTO_SH; return v ?? FULL[k]; }
 function applyLook() {
-  const sh = opt.shadow === 'auto' ? (LITE ? 'mid' : 'high') : opt.shadow, size = { high: 3072, mid: 1536, low: 1024 }[sh];
+  const sh = lookOf('shadow'), size = { high: 3072, mid: 1536, low: 1024 }[sh];
   shadowEvery = { high: 1, mid: 2, low: 3 }[sh] ?? 1; sun.castShadow = sh !== 'off';
   if (size && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-  if (water) water.off = opt.refl === 'off';
-  if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[opt.grass === 'auto' ? 'many' : opt.grass]);
-  if (trees) { trees.near = opt.trees === 'simple' ? 2 : 1; trees.relod(); }
-  if (post) post.look(opt.fx === 'auto' ? 'high' : opt.fx);
+  if (water) water.off = lookOf('refl') === 'off';
+  if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[lookOf('grass')]);
+  if (trees) { trees.near = lookOf('trees') === 'simple' ? 2 : 1; trees.relod(); }
+  if (post) post.look(lookOf('fx'));
+}
+// 고른 자동 값을 사람이 읽는 말로 (설정 창에 보여 줍니다)
+function lookWords() {
+  const W = { refl: ['강물 반사', { on: '켬', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음', off: '끔' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
+  const parts = Object.keys(W).filter(k => opt[k] === 'auto').map(k => `${W[k][0]} ${W[k][1][lookOf(k)]}`);
+  if (opt.q === 'auto') parts.push(`화질 ${Math.round(game.quality * 100)}%`); if (opt.fps === 'auto' && cap) parts.push(`1초에 ${cap}장`); return parts.join(', ');
+}
+
+// ---------- 불러올 때 이 기기에서 그려 보고 자동 값을 고릅니다 ----------
+// 한 장을 그리고 그래픽 카드가 끝낼 때까지 기다린 시간을 잽니다(화면 주사나 저전력 모드의 30장 제한과 상관없이 실제 부담만 잽니다).
+// 1초에 60장이 되는 가장 높은 단계를 고르고, 가장 낮은 단계로도 안 되면 30장이 되는 가장 높은 단계와 해상도를 고릅니다.
+// 결과는 기기에 기억해 두고 다음부터는 재지 않습니다(화면 크기·건물 설정이 바뀌거나 TUNE_V를 올리면 다시 잽니다). 게임 중 자동 조절은 그대로 남아 휴대폰이 뜨거워지면 더 낮춥니다
+const TUNE_KEY = 'gh-tune', TUNE_V = 1, MS60 = 14, MS30 = 28;
+const tuneId = () => `${TUNE_V}|${screen.width}x${screen.height}@${devicePixelRatio}|${LITE ? 1 : 0}|${houseName(opt)}`;
+let tuned = (() => { try { const t = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null'); return t && t.id === tuneId() ? t : null; } catch { return null; } })();
+// 실제 게임에서는 CPU가 다음 장을 준비하는 동안 그래픽 카드가 앞 장을 그리므로, 둘 중 오래 걸리는 쪽을 한 장의 시간으로 봅니다(cpu: 명령을 내는 데 든 시간, 나머지: 그래픽 카드가 끝내기를 기다린 시간)
+function timeFrames(warm, n = 8) {
+  const gl = renderer.getContext(), px = new Uint8Array(4), sync = () => { renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+  for (let i = 0; i < warm; i++) frame(1e-5); sync(); // 처음 몇 장은 셰이더와 그림자 지도·반사 그림판을 새로 만드느라 느리므로 빼고 잽니다
+  const t = []; for (let i = 0; i < n; i++) { const a = performance.now(); frame(1e-5); const b = performance.now(); sync(); const c = performance.now(); t.push(max(b - a, c - b)); } t.sort((a, b) => a - b); return t[n >> 1];
+}
+async function calibrate() {
+  const lookAuto = ['refl', 'shadow', 'grass', 'trees', 'fx'].some(k => opt[k] === 'auto'), autoQ = opt.q === 'auto', autoF = opt.fps === 'auto';
+  if (tuned || (!lookAuto && !autoQ && !autoF)) return;
+  const set = (lv, q) => { lookLv = lv; applyLook(); if (game.quality !== q) { game.quality = q; resize(); } }, log = [], qs = autoQ ? [AUTO_Q, 0.7, QUAL.low] : [game.quality], lvs = lookAuto ? [0, 1, 2, 3, 4] : [0];
+  let pick = null;
+  for (const lv of lvs) { set(lv, qs[0]); const ms = timeFrames(lv === lvs[0] ? 12 : 4); log.push([lv, qs[0], +ms.toFixed(1)]); await wait(); if (ms <= MS60) { pick = { level: lv, q: qs[0], cap: LITE ? 60 : 0 }; break; } }
+  if (!pick) { const ok = log.find(([, , ms]) => ms <= MS30); if (ok) pick = { level: ok[0], q: ok[1], cap: 30 }; }
+  if (!pick) for (const q of qs.slice(1)) { set(lvs.at(-1), q); const ms = timeFrames(4); log.push([lvs.at(-1), q, +ms.toFixed(1)]); await wait(); if (ms <= MS30) { pick = { level: lvs.at(-1), q, cap: 30 }; break; } }
+  pick ??= { level: lvs.at(-1), q: qs.at(-1), cap: 24 };
+  if (!autoF) delete pick.cap; tuned = { ...pick, id: tuneId(), log }; try { localStorage.setItem(TUNE_KEY, JSON.stringify(tuned)); } catch { }
+  applyOptions();
 }
 let noteT = 0;
 function note(t) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), 2800); }
@@ -614,12 +651,12 @@ function loop(now) {
   if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); if (slow > 3) { slow = 0; tune(); }
   if (opt.show) { shown.n++; if (now - shown.t > 500) { $('fps').textContent = `${Math.round(shown.n * 1000 / (now - shown.t))} fps` + (cap ? ` / ${cap}` : ''); shown.n = 0; shown.t = now; } }
 }
-// 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
+// 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 그다음 자동인 항목(반사·그림자·풀·화면 효과·먼 나무)을 한 단계씩 줄이고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
 // 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
 function tune() {
   const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = QUAL.low, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
   if (fps < goal * (LITE ? 0.85 : 0.7)) { good = 0; bad++; } else { bad = 0; good = fps > goal * 0.95 ? good + 1 : 0; }
-  if (bad >= 2 || fps < goal * 0.6) { bad = 0; if (autoQ && q > low + 0.001) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (autoF && cap !== 24) { next = cap === 30 ? 24 : 30; if (autoQ) roof = to = max(q, 0.8); } } // 1초에 그릴 장수를 줄이면 한 장에 쓸 시간이 늘어 화질을 조금 되돌립니다
+  if (bad >= 2 || fps < goal * 0.6) { bad = 0; if (autoQ && q > low + 0.001) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (lookLv < LOOKS.length - 1 && ['refl', 'shadow', 'grass', 'trees', 'fx'].some(k => opt[k] === 'auto')) { lookLv++; applyLook(); note(`자동 조절 중: ${lookWords()}`); } else if (autoF && cap !== 24) { next = cap === 30 ? 24 : 30; if (autoQ) roof = to = max(q, 0.8); } } // 1초에 그릴 장수를 줄이면 한 장에 쓸 시간이 늘어 화질을 조금 되돌립니다
   else if (autoQ && good >= 4 && q < roof) { good = 0; to = min(roof, q * 1.06); }
   gaps.length = 0;
   if (next !== cap) { note(`자동 조절 중: 1초에 그릴 장수 ${cap || '최대'} → ${next}`); cap = next; fps = cap; due = performance.now(); }

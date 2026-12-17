@@ -34,11 +34,11 @@ const ROWS = [
   ['fps', '1초에 그릴 장수', [['auto', '자동'], ['60', '60'], ['30', '30'], ['24', '24']]],
   ['tex', '사람 텍스처', [['auto', '기기에 맞춤'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']]],
   ['house', '건물', [['auto', '기기에 맞춤'], ['high', '자세히'], ['simple', '단순하게']]],
-  ['shadow', '그림자', [['auto', '기기에 맞춤'], ['high', '높음'], ['mid', '보통'], ['low', '낮음'], ['off', '끔']]],
-  ['refl', '강물 반사', [['auto', '켬'], ['off', '끔']]],
-  ['grass', '풀', [['auto', '많이'], ['mid', '보통'], ['few', '적게']]],
-  ['trees', '먼 나무', [['auto', '자세히'], ['simple', '단순하게']]],
-  ['fx', '화면 효과', [['auto', '모두'], ['mid', '햇살 줄기 끔'], ['low', '최소']]],
+  ['shadow', '그림자', [['auto', '자동'], ['high', '높음'], ['mid', '보통'], ['low', '낮음'], ['off', '끔']]],
+  ['refl', '강물 반사', [['auto', '자동'], ['on', '켬'], ['off', '끔']]],
+  ['grass', '풀', [['auto', '자동'], ['many', '많이'], ['mid', '보통'], ['few', '적게']]],
+  ['trees', '먼 나무', [['auto', '자동'], ['detail', '자세히'], ['simple', '단순하게']]],
+  ['fx', '화면 효과', [['auto', '자동'], ['high', '모두'], ['mid', '햇살 줄기 끔'], ['low', '최소']]],
   ['show', '프레임 수 표시', [[false, '끔'], [true, '켬']]],
 ];
 
@@ -49,18 +49,20 @@ export class Options {
     this.opt = opt; this.apply = apply; this.sound = sound; this.on = false; this.texNow = null;
     const box = this.box = document.createElement('div'); box.id = 'opts'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '설정');
     box.innerHTML = `<div class="win"><h3>설정</h3>${ROWS.map(([k, name, vals]) => `<div class="row"><span>${name}</span><div class="seg" data-k="${k}">${vals.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('')}
-      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.<br>건물: 자세히는 가까운 집만 원래 모양으로 그리고 먼 집은 단순하게 그립니다. 단순하게는 모든 집을 단순하게 지어 메모리를 덜 씁니다(가까이서는 돌담이 조금 거칠어 보입니다). 기기에 맞춤은 지금 이 기기에서 <b class="auto-house"></b>입니다. 게임을 시작할 때 정해집니다.<br>화질을 낮춰도 버거우면 아래 항목을 끄거나 줄이세요. 효과가 큰 순서: 강물 반사, 그림자, 풀, 화면 효과, 먼 나무. 화면 효과 최소는 구석 그늘·빛 번짐·햇살 줄기를 모두 끕니다.</p><p class="redo">사람 텍스처와 건물은 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
+      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.<br>건물: 자세히는 가까운 집만 원래 모양으로 그리고 먼 집은 단순하게 그립니다. 단순하게는 모든 집을 단순하게 지어 메모리를 덜 씁니다(가까이서는 돌담이 조금 거칠어 보입니다). 기기에 맞춤은 지금 이 기기에서 <b class="auto-house"></b>입니다. 게임을 시작할 때 정해집니다.<br>그림자·강물 반사·풀·먼 나무·화면 효과의 자동: 처음 불러올 때 이 기기에서 장면을 그려 보고, 1초에 60장(안 되면 30장)이 되는 가장 좋은 값을 골라 기억합니다. 게임 중에 버거워지면 더 낮춥니다. 지금 고른 값: <b class="auto-look">아직 재지 않음</b> <button type="button" class="retune">다시 재기</button><br>직접 고를 때 효과가 큰 순서: 강물 반사, 그림자, 풀, 화면 효과, 먼 나무. 화면 효과 최소는 구석 그늘·빛 번짐·햇살 줄기를 모두 끕니다.</p><p class="redo">사람 텍스처와 건물은 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
     box.querySelector('.auto-tex').textContent = NAMES[AUTO_TEX]; box.querySelector('.auto-house').textContent = AUTO_HOUSE === 'simple' ? '단순하게' : '자세히';
     box.addEventListener('pointerdown', e => e.stopPropagation());
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) { if (e.target === box) this.close(); return; }
       if (b.classList.contains('close')) { this.close(); return; }
       if (b.classList.contains('reload')) { location.reload(); return; }
+      if (b.classList.contains('retune')) { try { localStorage.removeItem('gh-tune'); } catch { } location.reload(); return; } // 기억해 둔 자동 값을 지우고 다시 불러와 잽니다
       const k = b.parentNode.dataset.k, raw = b.dataset.v; opt[k] = k === 'show' ? raw === 'true' : raw; save(opt); this.mark(); this.sound?.ui('move'); apply(opt);
     });
     document.body.append(box); this.mark();
   }
   mark() { for (const s of this.box.querySelectorAll('.seg')) for (const b of s.children) b.classList.toggle('sel', String(this.opt[s.dataset.k]) === b.dataset.v); this.box.querySelector('.redo').classList.toggle('on', this.texNow !== null && (texName(this.opt) !== this.texNow || houseName(this.opt) !== this.houseNow)); }
+  autoLook(text) { this.box.querySelector('.auto-look').textContent = text || '자동인 항목이 없습니다'; }
   open(done) { this.done = done; this.on = true; this.box.classList.add('on'); this.box.querySelector('.seg .sel')?.focus(); }
   close() { if (!this.on) return; this.on = false; this.box.classList.remove('on'); const d = this.done; this.done = null; d?.(); }
 }
