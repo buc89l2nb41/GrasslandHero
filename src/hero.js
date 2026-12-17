@@ -324,7 +324,12 @@ export class Hero {
     const lean = free && !this.block ? still * (1 - hold) * (0.024 - 0.012 * smooth(0, 1, this.combat)) * clamp(sin(time * 0.47) * 2.2, -1, 1) : 0; this.weight += (lean - this.weight) * (1 - Math.exp(-3 * dt)); J.spine.rotation.z += this.weight * 1.6;
     const tilt = this.prone * (1.24 + 0.09 * sin(this.swimT * TAU)); if (this.swim && this.state !== 'down' && this.prone > 0.02) this.paddle(smooth(0.05, 0.75, this.prone), tilt, this.lean + ls * 0.6);
     if (reachW > 0.001) { const S = this.spots(this.sit); this.grasp('R', S.sword.hold, reachW); this.grasp('L', S.shield.hold, reachW); }
-    this.grip = lerp(this.grip ?? 1, this.swim ? 0.18 : seated ? 0.3 : 1, 1 - Math.exp(-10 * dt)); this.follow(this.cur.hip * 0.9, this.grip, loose ? null : { plant: this.planted, step, sit: seated, land: this.air || vault || kneel ? null : this.land, kneel, sway: this.weight - (step ? step.w * 0.018 * cos(this.phase - 0.8) : 0) }, dt);
+    // 칼질 중과 끝난 뒤 잠깐은 발을 땅에 붙여 두고 한 발씩 내딛습니다(몸만 미끄러져 나가지 않게). 걷기 시작하면 놓습니다
+    const swing = this.state === 'attack' && !(ATTACKS[this.combo].hop && this.t < 0.42); if (swing) this.settle = 0.55; else if (free && !this.air) this.settle = max(0, (this.settle ?? 0) - dt); else this.settle = 0;
+    const pinOn = (swing || (this.settle > 0 && this.go < 0.15)) && !loose && !this.air; if (loose || this.air) this.pinW = 0; if (swing) this.pinW = 1; this.pinW = (this.pinW ?? 0) + ((pinOn ? 1 : 0) - (this.pinW ?? 0)) * (1 - Math.exp(-(pinOn ? 40 : this.state === 'attack' ? 30 : 8) * dt));
+    const ahead = swing ? clamp(ATTACKS[this.combo].hit[1] - this.t, 0, 0.2) : 0; // 칼질에서 몸이 앞으로 미끄러지는 남은 시간
+    const lock = this.pinW > 0.01 ? { w: this.pinW, x: this.pos.x, z: this.pos.z, yaw: this.yaw, dur: swing ? 0.15 : 0.17, ax: this.vel.x * ahead, az: this.vel.z * ahead } : null;
+    this.grip = lerp(this.grip ?? 1, this.swim ? 0.18 : seated ? 0.3 : 1, 1 - Math.exp(-10 * dt)); this.follow(this.cur.hip * 0.9, this.grip, loose ? null : { plant: this.planted, step, sit: seated, land: this.air || vault || kneel ? null : this.land, kneel, sway: this.weight - (step ? step.w * 0.018 * cos(this.phase - 0.8) : 0), lock }, dt);
     const r = this.root; r.position.copy(this.pos); r.position.y += this.hop; r.rotation.set(0, this.yaw, 0); r.rotateZ(this.lean + ls * 0.6); r.rotateX(lf * 0.45);
     if (this.roll) { r.translateY(0.55); r.rotateX(this.roll); r.translateY(-0.55); }
     if (this.prone > 0.01) { r.translateY(0.95); r.rotateX(tilt); r.translateY(-0.95); }

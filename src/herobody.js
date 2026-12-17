@@ -83,7 +83,23 @@ export function makeHeroBody() {
     k0.copy(g.s0).applyQuaternion(sh).normalize(); sh.premultiply(t.setFromUnitVectors(k0, e1));
   }
   // plant 1이면 두 발을 땅에 붙이고 0이면 동작 그대로. land(x, z): 몸 기준 자리의 땅 높이. sway: 엉덩이를 옆으로 옮긴 만큼
-  function stand(hip, plant, land, kneel, sway, step, dt, sit = false) {
+  // 디딘 발 붙이기(칼질과 그 뒤): 발을 땅의 한 자리에 붙여 두고, 몸이 나가거나 돌아 자세가 바라는 자리와 멀어지면 한 발씩 들어 옮깁니다.
+  // 몸이 나가는 쪽에 있는 발이 먼저 나갑니다. lock: { w 0~1, x, z 몸의 자리, yaw, dur 한 걸음 초, ax, az 몸이 앞으로 더 갈 거리 }
+  function pin(lock, dt) {
+    const s0 = Math.sin(lock.yaw), c0 = Math.cos(lock.yaw), toLocal = (x, z, o) => { const dx = x - lock.x, dz = z - lock.z; o.x = dx * c0 - dz * s0; o.z = dx * s0 + dz * c0; return o; };
+    const P = {}; for (const s of ['R', 'L']) { const g = LEG[s], k = g.pin ??= { on: false, u: -1, x: 0, z: 0, sx: 0, sz: 0 }; if (!k.on) { k.on = true; k.u = -1; k.x = lock.x + g.want.x * c0 + g.want.z * s0; k.z = lock.z - g.want.x * s0 + g.want.z * c0; } P[s] = toLocal(k.x, k.z, {}); }
+    let moving = null; for (const s of ['R', 'L']) if (LEG[s].pin.u >= 0 && LEG[s].pin.u < 0.6) moving = s;
+    if (!moving) { let best = null, score = 0.09; for (const s of ['R', 'L']) { const g = LEG[s], k = g.pin; if (k.u >= 0) continue; const ex = g.want.x - P[s].x, ez = g.want.z - P[s].z, e = Math.hypot(ex, ez) + 0.6 * max(0, ez); if (e > score) { score = e; best = s; } } if (best) { const k = LEG[best].pin; k.u = 0; k.sx = k.x; k.sz = k.z; } }
+    for (const s of ['R', 'L']) {
+      const g = LEG[s], k = g.pin, wx = lock.x + g.want.x * c0 + g.want.z * s0 + (k.u >= 0 ? lock.ax : 0), wz = lock.z - g.want.x * s0 + g.want.z * c0 + (k.u >= 0 ? lock.az : 0); let lift = 0; // 옮기는 발은 몸이 더 나갈 만큼(ax, az) 앞에 딛습니다
+      if (k.u >= 0) { k.u = min(1, k.u + dt / lock.dur); const e = smooth(0, 1, k.u); k.x = k.sx + (wx - k.sx) * e; k.z = k.sz + (wz - k.sz) * e; lift = sin(k.u * PI) * 0.07; if (k.u >= 1) k.u = -1; }
+      else { const p = toLocal(k.x, k.z, {}), ex = p.x - g.want.x, ez = p.z - g.want.z, d = Math.hypot(ex, ez); if (d > 0.5) { k.x = wx + (k.x - wx) * 0.5 / d; k.z = wz + (k.z - wz) * 0.5 / d; } } // 너무 벌어지면 끌려옵니다
+      const p = toLocal(k.x, k.z, {}); g.want.x += (p.x - g.want.x) * lock.w; g.want.z += (p.z - g.want.z) * lock.w; g.want.y += lift * lock.w;
+    }
+  }
+  function release() { for (const s of ['R', 'L']) if (LEG[s].pin) LEG[s].pin.on = false; }
+  function stand(hip, plant, land, kneel, sway, step, dt, sit = false, lock = null) {
+    if (!lock) release();
     const go = step?.w ?? 0; plant *= 1 - go; if (step) D.hips.setFromAxisAngle(Y, step.yaw * go).multiply(t.setFromAxisAngle(Z, step.roll * go));
     let low = 9, base = 9; const fast = 1 - Math.exp(-(16 + 64 * go) * dt);
     for (const s of ['R', 'L']) {
@@ -96,6 +112,7 @@ export function makeHeroBody() {
       u.copy(g.f0).applyQuaternion(ft); low = min(low, g.a.y - g.A.y, g.a.y + u.y - g.T.y); base = min(base, g.off);
       g.want.copy(g.a); g.want.y += (g.A.y - g.a.y) * plant; if (sp) g.want.lerp(u.set(g.A.x * (1 - 0.42 * step.k) + step.dir.x * sp[0], g.A.y + sp[1], g.H.z + step.dir.z * sp[0]), go); g.want.y += g.off;
     }
+    if (lock) pin(lock, dt);
     const aim = kneel ? -low : sit ? 0 : base + max(0, -low) * (1 - plant) * (1 - go); sink += (aim - sink) * (1 - Math.exp(-18 * dt)); let y = hip + sink;
     if (!kneel) { let lim = y; for (const s of ['R', 'L']) { const g = LEG[s], x = g.want.x - g.H.x - sway, z = g.want.z - g.H.z, L = (g.L1 + g.L2) * 0.997; lim = min(lim, g.want.y + Math.sqrt(max(0.01, L * L - x * x - z * z)) - g.H.y); } y += (max(lim, y - 0.3) - y) * max(plant, 0.35, go * 0.9);
       for (const s of ['R', 'L']) { const g = LEG[s]; g.h.copy(g.H).sub(pelvis).applyQuaternion(D.hips).add(pelvis); g.h.x += sway; g.h.y += y; bend(g, s); } }
@@ -172,7 +189,7 @@ export function makeHeroBody() {
       v.set(0, -1, 0).applyQuaternion(q('arm' + s)); D['lift' + s].copy(D.chest).multiply(t.setFromAxisAngle(Z, k * 0.42 * smooth(-0.35, 1, v.y))).multiply(t.setFromAxisAngle(Y, -k * 0.22 * clamp(v.z)));
       D['thigh' + s].copy(q('thigh' + s)); D['shin' + s].copy(D['thigh' + s]).multiply(q('shin' + s)); D['foot' + s].copy(D['shin' + s]).multiply(q('foot' + s));
     }
-    const sway = ground?.sway ?? 0; if (ground) hip = stand(hip, ground.plant, ground.land, ground.kneel, sway, ground.step, dt, ground.sit); else sink *= Math.exp(-18 * dt);
+    const sway = ground?.sway ?? 0; if (ground) hip = stand(hip, ground.plant, ground.land, ground.kneel, sway, ground.step, dt, ground.sit, ground.lock); else { release(); sink *= Math.exp(-18 * dt); }
     D.spineHalf.copy(D.hips).slerp(D.spine, 0.5);
     D.handR.copy(D.foreR).multiply(t.copy(I).slerp(q('handR'), 0.6)); // 손목은 덜 꺾고 나머지는 쥔 검이 기웁니다
     for (const b of order) {
