@@ -228,8 +228,8 @@ function landmarks(k, smoke) {
 
 export function makeVillage() {
   const group = new THREE.Group(), smoke = [], k = new Kit(404), mat = crafted();
-  const BUILD = { ...SHOPS, ...HOMES };
-  for (const h of HOUSES) { const q = new Kit(SHOPS[h.kind] ? 900 + h.kind.length * 31 : 1200 + HOUSES.indexOf(h) * 37); if (h.kind === 'mill') { const z = h.z + h.d / 2 + 3.1; q.splash = { x: h.x + 1.2, y: waterY(h.x + 1.2, z) + 1.2, z, r: 4.6, k: 0.9 }; q.aged = true; } BUILD[h.kind](q, h, { smoke, lamps: LAMPS, barrel, lantern, solid: (x, z, r) => addSolid(h.x + x * h.c + z * h.s, h.z - x * h.s + z * h.c, r) }); const m = q.mesh(mat); m.name = h.kind; group.add(m); }
+  const BUILD = { ...SHOPS, ...HOMES }, vats = [];
+  for (const h of HOUSES) { const q = new Kit(SHOPS[h.kind] ? 900 + h.kind.length * 31 : 1200 + HOUSES.indexOf(h) * 37); if (h.kind === 'mill') { const z = h.z + h.d / 2 + 3.1; q.splash = { x: h.x + 1.2, y: waterY(h.x + 1.2, z) + 1.2, z, r: 4.6, k: 0.9 }; q.aged = true; } BUILD[h.kind](q, h, { smoke, lamps: LAMPS, vats, barrel, lantern, solid: (x, z, r) => addSolid(h.x + x * h.c + z * h.s, h.z - x * h.s + z * h.c, r) }); const m = q.mesh(mat); m.name = h.kind; group.add(m); }
   bridge(k); props(k);
   group.add(k.mesh(mat));
   const far = new Kit(77); landmarks(far, smoke); group.add(far.mesh(mat));
@@ -242,6 +242,6 @@ export function makeVillage() {
   const wheel = w.mesh(mat), wz = mill.z + mill.d / 2 + 3.1, wy = waterY(mill.x + 1.2, wz); wheel.position.set(mill.x + 1.2, wy + 1.45, wz); group.add(wheel);
   const ax = new Kit(6).at(0, wy, 0); for (const q of [0.2, 2.2]) { ax.box(0.3, 0.3, 3.8, C.timber, mill.x + q, 1.45, wz - 1.6); stilt(ax, 0.32, 1.62, -1.8, C.timber, mill.x + q, wz); }
   group.add(ax.mesh(mat));
-  group.userData = { wheel, flag: flag.update, smoke, lamps: LAMPS, fountain: new V3(0, height(0, PLAZA.z) + 3, PLAZA.z) };
+  group.userData = { wheel, flag: flag.update, smoke, lamps: LAMPS, vats, fountain: new V3(0, height(0, PLAZA.z) + 3, PLAZA.z) };
   return group;
 }

@@ -27,6 +27,7 @@ import { makePost } from './post.js';
 import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD } from './world.js';
 import { addRing, updateRings, setWake } from './water.js';
 import { spray } from './fountain.js';
+import { makeVats } from './dyevat.js';
 
 const focus = { x: 0, y: 0, z: 0 }; // 그림자·등불·물방울을 챙길 자리. 보통은 용사, 마을을 훑어볼 때는 카메라 앞
 const $ = id => document.getElementById(id), wait = () => new Promise(r => { if (document.hidden) { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); } else setTimeout(r, 20); }); // 창이 가려지면 브라우저가 타이머를 늦추므로 다른 길로 기다립니다
@@ -69,7 +70,7 @@ async function build() {
   scene.environment = pm.fromScene(es, 0.02, 0.1, 1000).texture; scene.environmentIntensity = 0.5;
   await say('땅과 강을 빚는 중'); pebbles = makePebbles(); const ground = makeGround(); paving = ground.userData.paving; scene.add(ground, paving, makeRocks(), pebbles);
   await say('나무를 심는 중'); trees = makeTrees(); scene.add(trees);
-  await say('마을을 짓는 중'); village = makeVillage(); scene.add(village);
+  await say('마을을 짓는 중'); village = makeVillage(); scene.add(village, makeVats(village.userData.vats));
   meadow = makeMeadow(); scene.add(meadow); await body; hero = new Hero(scene); if (!new URLSearchParams(location.search).has('compare')) wakeAt(campNear(0, -37)); // 다리 건너 초원의 야영지에서 시작합니다. 뒤로 마을 쪽 길과 탑이 보입니다
   for (let left = 1, all = 0; left > 0;) { left = meadow.lod(hero.pos, 12); all = max(all, left); await say(`초원에 풀을 심는 중 ${Math.round((1 - left / (all || 1)) * 100)}%`); }
   await say('용사를 깨우는 중'); folk = makeFolk(scene); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
