@@ -1,6 +1,7 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
 import { U, SUN, LITE, shedTextures } from './shared.js';
+import { Options, loadOptions } from './options.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
 import { makeGround, makeRocks, makePebbles, makeWater } from './terrain.js';
@@ -61,7 +62,9 @@ let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, vi
 const stirAt = new THREE.Vector3(), stirDir = new THREE.Vector3();
 const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
-const game = { kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: LITE ? 0.85 : 1, spawnT: 0, started: false, freeze: false };
+// 화질 설정: 그리는 해상도의 배율. 자동은 휴대폰 0.85, PC 1에서 시작해 버거우면 낮춥니다
+const opt = loadOptions(), QUAL = { high: 1, mid: 0.8, low: 0.6 }, AUTO_Q = LITE ? 0.85 : 1;
+const game = { kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: QUAL[opt.q] ?? AUTO_Q, spawnT: 0, started: false, freeze: false };
 
 async function build() {
   const body = loadHeroBody(renderer).then(() => loadFolk(renderer)); body.catch(() => {}); // 다른 준비를 하는 동안 같이 받습니다
@@ -86,8 +89,11 @@ async function build() {
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
-  $('load').classList.add('gone'); game.ready = true; window.__ready?.(); last = performance.now(); requestAnimationFrame(loop);
+  game.ready = game.title = true; window.__ready?.();
+  if (game.demo || new URLSearchParams(location.search).has('compare')) begin(); else { $('load').classList.add('ready'); $('go').focus(); } // 시작 메뉴: 게임 시작, 화질 설정
 }
+// 시작 메뉴에서 게임 시작을 누르면 그때부터 장면이 움직입니다 (마을 사람이 부르는 첫 장면도 이때 시작)
+function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); }
 // 그림자용 셰이더는 물체가 그림자 범위에 처음 들어올 때 만들어져 마을 입구에서 화면이 멈췄습니다. 준비 화면에서 그림자를 드리우는 물체를 화면 밖 것까지 한 번 그려 미리 만들어 둡니다(숨은 물체까지 켜면 그래픽 메모리가 넘쳐 오히려 끊깁니다)
 function warmShadows() {
   const plain = THREE.Object3D.prototype.onBeforeRender, back = [];
@@ -95,7 +101,7 @@ function warmShadows() {
   const S = renderer.shadowMap, auto = S.autoUpdate; S.autoUpdate = S.needsUpdate = true; post.render(0, 0); S.autoUpdate = auto;
   for (const o of back) o.frustumCulled = true;
 }
-function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; const r = min(devicePixelRatio || 1, 1.5) * game.quality; renderer.setPixelRatio(r); renderer.setSize(w, h, false); post.size(w, h, r); parts.mat.uniforms.scale.value = pollen.material.uniforms.scale.value = h * r / 2 / Math.tan(camera.fov * PI / 360); }
+function resize() { const w = innerWidth, h = innerHeight; camera.aspect = w / h; const r = min(devicePixelRatio || 1, 1.5) * game.quality; renderer.setPixelRatio(r); renderer.setSize(w, h, false); post.size(w, h, r); parts.mat.uniforms.scale.value = pollen.material.uniforms.scale.value = h * r / 2 / Math.tan(camera.fov * PI / 360); if (game.ready && !game.title) post.render(game.hurt, cam.punch); } // 크기를 바꾸면 그림판이 지워지므로 바로 한 장 그립니다 (안 그리면 뒤의 하늘색 바탕이 비칩니다)
 
 // ---------- 비교 화면 (?compare=1): 땅과 풀이 어긋나면 어떻게 보이는지 ----------
 function compareMode() {
@@ -386,7 +392,11 @@ function stepTalk(dt) {
 function wish() { const l = min(1, hypot(input.x, input.z)); return { l, a: cam.yaw + Math.atan2(-input.x, input.z) }; }
 const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyQ: 'cl', KeyE: 'cr', KeyK: 'block', ShiftLeft: 'block' };
 const typed = e => { if (game.demo && !['KeyV', 'KeyM'].includes(e.code)) setDemo(false); };
-addEventListener('keydown', e => { if (bag.on) { bag.key(e); return; } if (e.code === 'KeyI' && !e.repeat) { openBag(); return; } if (dialog.on) { if (!e.repeat) dialog.key(e); return; } if (e.repeat || !game.ready) return; if (skipScene(e.code)) { e.preventDefault(); return; } typed(e); if (e.code === 'KeyH') { game.tips = game.tips > 0 ? 0 : 999; return; } if (e.code === 'KeyE' && (hero.state === 'sit' || seatNear() || talkNear())) { interact(); return; } if (KEY[e.code]) { keys.add(KEY[e.code]); game.started = true; } if (e.code === 'KeyJ') press('attack'); if (e.code === 'Digit1' || e.code === 'KeyF') press('fire'); if (e.code === 'Digit2' || e.code === 'KeyR') press('bolt'); if (e.code === 'Space') { press('roll'); e.preventDefault(); } if (e.code === 'KeyV') setDemo(!game.demo); if (e.code === 'KeyM') { sound.on = !sound.on; } });
+addEventListener('keydown', e => {
+  if (options.on) { if (e.code === 'Escape') options.close(); return; }
+  if (game.title) { if (!e.repeat && ['Enter', 'Space', 'KeyE'].includes(e.code) && document.activeElement?.id !== 'setup') { e.preventDefault(); begin(); } return; } // 시작 메뉴에서는 게임 조작을 받지 않습니다
+  if (e.code === 'KeyO' && !e.repeat && !bag.on && !dialog.on) { openOptions(); return; }
+  if (bag.on) { bag.key(e); return; } if (e.code === 'KeyI' && !e.repeat) { openBag(); return; } if (dialog.on) { if (!e.repeat) dialog.key(e); return; } if (e.repeat || !game.ready) return; if (skipScene(e.code)) { e.preventDefault(); return; } typed(e); if (e.code === 'KeyH') { game.tips = game.tips > 0 ? 0 : 999; return; } if (e.code === 'KeyE' && (hero.state === 'sit' || seatNear() || talkNear())) { interact(); return; } if (KEY[e.code]) { keys.add(KEY[e.code]); game.started = true; } if (e.code === 'KeyJ') press('attack'); if (e.code === 'Digit1' || e.code === 'KeyF') press('fire'); if (e.code === 'Digit2' || e.code === 'KeyR') press('bolt'); if (e.code === 'Space') { press('roll'); e.preventDefault(); } if (e.code === 'KeyV') setDemo(!game.demo); if (e.code === 'KeyM') { sound.on = !sound.on; } });
 addEventListener('keyup', e => keys.delete(KEY[e.code])); addEventListener('blur', () => keys.clear());
 const view = $('view'); let drag = null;
 view.addEventListener('contextmenu', e => e.preventDefault());
@@ -403,6 +413,19 @@ for (const b of document.querySelectorAll('[data-act]')) { b.addEventListener('p
 $('ask').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); interact(); });
 $('bagbtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); sound.wake(); openBag(); });
 $('pass').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); skipScene(); });
+$('optbtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); sound.wake(); openOptions(); });
+$('go').addEventListener('click', begin); $('setup').addEventListener('click', () => { sound.wake(); options.open(() => $('setup').focus()); });
+
+// ---------- 설정 ----------
+const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle('on', !!opt.show);
+// 게임 중에 열면 세상을 멈춥니다
+function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
+function applyOptions() {
+  game.quality = roof = QUAL[opt.q] ?? AUTO_Q; cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap;
+  $('fps').classList.toggle('on', !!opt.show); if (post) resize();
+}
+let noteT = 0;
+function note(t) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), 2800); }
 $('demo').addEventListener('click', () => { sound.wake(); setDemo(!game.demo); });
 function setDemo(v) { game.demo = v; document.body.classList.toggle('cinema', v); $('demo').textContent = v ? '직접 하기' : '영화처럼'; input.x = input.z = 0; input.block = false; game.cutT = 0; cam.idle = v ? 9 : 0; }
 function autopilot(dt) {
@@ -532,22 +555,29 @@ function frame(real) {
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 
     const w = village.userData.wheel.position; parts.emit(w.x + (Math.random() - 0.5), w.y - 1.3, w.z + 1.5 - Math.random() * 3, { kind: 1, col: [0.95, 0.98, 1], a: 0.5, size: 0.35, grow: 1.2, life: 0.7, vy: 0.9 }); }
   updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
-  game.hurt = max(0, game.hurt - real * 1.4); if (LITE) { const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = cap === 30 || beat++ % 2 === 0; } else water.reflect(camera); post.render(game.hurt, cam.punch); overlay(real);
+  game.hurt = max(0, game.hurt - real * 1.4); if (LITE) { const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = (cap && cap <= 30) || beat++ % 2 === 0; } else water.reflect(camera); post.render(game.hurt, cam.punch); overlay(real);
 }
-let last = 0, slow = 0, fps = 60, beat = 0, cap = LITE ? 60 : 0, tick = 0, gaps = [], roof = LITE ? 0.85 : 1, good = 0, bad = 0; // cap 1초에 그릴 장수의 한도, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다)
+// cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다), shown 프레임 수 표시용 셈
+let last = 0, due = 0, slow = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps, tick = 0, gaps = [], roof = game.quality, good = 0, bad = 0, shown = { n: 0, t: 0 };
 function loop(now) {
-  requestAnimationFrame(loop); gaps.push(now - tick); tick = now;
-  if (cap && now - last < 1000 / cap - 4) return; // 120Hz 휴대폰에서 두 배로 그려 뜨거워지지 않게
+  requestAnimationFrame(loop); gaps.push(now - tick); tick = now; if (gaps.length > 900) gaps.length = 0;
+  // 한도가 있으면 정해 둔 때가 된 주사에만 그립니다. 60Hz 화면에서 24장은 두 번·세 번 주사마다 번갈아 그려 평균 24장이 됩니다 (120Hz 휴대폰이 두 배로 그려 뜨거워지지 않게도 합니다)
+  if (cap) { const step = 1000 / cap; if (now < due - 4) return; due = (now - due > step ? now : due) + step; }
   const raw = (now - last) / 1000; last = now; if (game.pause) return; frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
   if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); if (slow > 3) { slow = 0; tune(); }
+  if (opt.show) { shown.n++; if (now - shown.t > 500) { $('fps').textContent = `${Math.round(shown.n * 1000 / (now - shown.t))} fps` + (cap ? ` / ${cap}` : ''); shown.n = 0; shown.t = now; } }
 }
-// 3초마다 화질을 맞춥니다. 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다
+// 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
+// 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
 function tune() {
-  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = LITE ? 0.6 : 0.55; let to = q;
+  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = QUAL.low, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
   if (fps < goal * (LITE ? 0.85 : 0.7)) { good = 0; bad++; } else { bad = 0; good = fps > goal * 0.95 ? good + 1 : 0; }
-  if (bad >= 2 || fps < goal * 0.6) { bad = 0; if (q > low) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (cap === 60) { cap = 30; fps = 30; roof = to = 0.8; } } // 그래도 버거우면 1초에 30장으로 고르게
-  else if (good >= 4 && q < roof) { good = 0; to = min(roof, q * 1.06); }
-  gaps.length = 0; game.cap = cap; if (to !== q) { game.quality = to; resize(); }
+  if (bad >= 2 || fps < goal * 0.6) { bad = 0; if (autoQ && q > low + 0.001) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (autoF && cap !== 24) { next = cap === 30 ? 24 : 30; if (autoQ) roof = to = max(q, 0.8); } } // 1초에 그릴 장수를 줄이면 한 장에 쓸 시간이 늘어 화질을 조금 되돌립니다
+  else if (autoQ && good >= 4 && q < roof) { good = 0; to = min(roof, q * 1.06); }
+  gaps.length = 0;
+  if (next !== cap) { note(`자동 조절 중: 1초에 그릴 장수 ${cap || '최대'} → ${next}`); cap = next; fps = cap; due = performance.now(); }
+  else if (to !== q) note(`자동 조절 중: 화질(해상도) ${Math.round(q * 100)}% → ${Math.round(to * 100)}%`);
+  game.cap = cap; if (to !== q) { game.quality = to; resize(); }
 }
 // 휴대폰이 다른 앱을 쓰는 사이 그래픽 메모리를 거둬 가면 그림이 되살아나지 않으므로 새로 엽니다
 // 그림판이 끊기면 다시 불러옵니다. 다만 준비 중에 끊겼거나 1분 안에 또 끊기면 메모리가 모자란 것이니, 다시 불러오기를 되풀이하지 않고 화면에 알립니다
@@ -578,5 +608,5 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound,get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
+window.__game = { game, sound, begin, options, opt, tune: () => tune(), get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
 build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });

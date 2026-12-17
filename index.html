@@ -59,6 +59,23 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 #load{position:fixed;inset:0;z-index:9;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(max(8vh,34px) + env(safe-area-inset-top)) 20px calc(max(7vh,30px) + var(--safe-b));text-align:center;background:linear-gradient(#5e9fc9,#cfe2d2 62%,#7fa552 62.2%,#567f3c);transition:opacity .9s}#load.gone{opacity:0;pointer-events:none}
 #load:before{content:"";position:absolute;inset:0;z-index:-2;background:url(/title.webp) 40% 50%/cover;transform-origin:42% 45%;animation:drift 26s ease-out both}#load:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#0d1c2b80,#0d1c2b1a 34%,#0000 55%,#0000 72%,#0c120a99)}@keyframes drift{from{transform:scale(1.08)}to{transform:none}}@media (prefers-reduced-motion:reduce){#load:before{animation:none}}@media (orientation:portrait){#load:before{background-position:25% 50%;transform-origin:30% 45%}}
 #load h2{font:700 clamp(40px,7vw,72px)/1.1 "Noto Serif KR",Batang,serif;letter-spacing:.04em;text-shadow:0 2px 3px #0d1a2699,0 4px 24px #0d1a26aa}#load p{padding:8px 18px;border-radius:18px;background:#14161bb3;font-size:15px;font-weight:600}
+/* 설정 버튼, 설정 창, 자동 조절 알림, 프레임 수, 시작 메뉴 */
+#optbtn{position:fixed;right:calc(214px + env(safe-area-inset-right));top:calc(22px + env(safe-area-inset-top));width:54px;height:54px;padding:0;border:1px solid var(--line);outline:3px solid #14161b99;background:#23262ddd;color:#e3d3ad;display:grid;place-items:center;pointer-events:auto;cursor:pointer;touch-action:none}#optbtn:hover{background:#343945}#optbtn svg{width:30px;height:30px}#optbtn kbd{position:absolute;left:50%;bottom:-13px;transform:translateX(-50%)}:is(.scene,.talk,.cinema,.compare) #optbtn{opacity:0;pointer-events:none}
+#optbtn kbd{font-family:system-ui,sans-serif}
+@media (pointer:coarse){#optbtn{right:auto;left:calc(18px + env(safe-area-inset-left));top:calc(146px + env(safe-area-inset-top));width:46px;height:46px}#optbtn svg{width:26px;height:26px}}
+#opts{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px;background:#0b0c0f99;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s}#opts.on{opacity:1;visibility:visible}
+#opts .win{width:min(540px,100%);padding:20px 24px 18px;background:#15161af2;border:1px solid var(--line);outline:3px solid #14161b99;color:#efe7d6}
+#opts h3{font:700 20px/1 "Noto Serif KR",Batang,serif;color:var(--gold);letter-spacing:.06em;margin-bottom:12px}
+#opts .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-top:1px solid #b79a6233}#opts .row>span{font-size:15px;font-weight:600}
+#opts .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}
+#opts .seg button{min-width:58px;padding:9px 10px;border:1px solid #b79a6255;background:#23262d;color:#d8cfbf;font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}#opts .seg button:hover{background:#2e3139}#opts .seg .sel{background:#3d3527;border-color:var(--gold);color:#fff}
+#opts .note{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:#bdb3a2;word-break:keep-all}
+#opts .close{display:block;margin:14px 0 0 auto;padding:8px 16px;border:1px solid var(--line);background:#23262d;color:#efe7d6;font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}#opts .close kbd{margin-right:8px}
+#note{position:fixed;left:50%;top:calc(30px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;padding:7px 16px;border-radius:16px;background:#14161bd9;color:#efe7d6;font-size:13px;font-weight:600;white-space:nowrap;opacity:0;transition:opacity .4s;pointer-events:none}#note.on{opacity:1}
+#fps{position:fixed;left:50%;top:calc(4px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;padding:2px 8px;border-radius:9px;background:#14161ba6;color:#e3d3ad;font:600 12px/1.4 ui-monospace,Menlo,Consolas,monospace;pointer-events:none;display:none}#fps.on{display:block}
+@media (pointer:coarse){#fps{left:calc(18px + env(safe-area-inset-left));top:calc(198px + env(safe-area-inset-top));transform:none}#note{top:calc(236px + env(safe-area-inset-top));max-width:calc(100vw - 36px)}}
+#load .menu{display:none;flex-direction:column;gap:10px;width:min(280px,80vw)}#load.ready .menu{display:flex}#load.ready p{display:none}
+#load .menu button{padding:13px 18px;border:1px solid var(--line);outline:3px solid #14161b66;background:#15161ad9;color:#efe7d6;font-family:inherit;font-weight:700;font-size:17px;letter-spacing:.04em;cursor:pointer}#load .menu button:hover,#load .menu button:focus-visible{background:#2d2a26f0;color:#fff;outline-color:#b79a6299}#load .menu .go{font-size:19px}
 </style>
 </head>
 <body>
@@ -70,12 +87,14 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 <div class="hud" id="banner"></div>
 <div class="hud" id="keys"><span><kbd>WASD</kbd>이동</span><span><kbd>클릭</kbd>검</span><span><kbd>우클릭</kbd>방패</span><span><kbd>Space</kbd>구르기</span><span><kbd>끌기</kbd>시점</span><span class="h"><kbd>H</kbd>조작</span></div>
 <button class="hud" id="bagbtn" data-icon="bag" aria-label="아이템"><kbd>I</kbd></button>
+<button class="hud" id="optbtn" aria-label="설정"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10.3 2.6h3.4l.5 2.6 1.9.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.9 2.6.5v3.4l-2.6.5-.8 1.9 1.5 2.2-2.4 2.4-2.2-1.5-1.9.8-.5 2.6h-3.4l-.5-2.6-1.9-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.9-2.6-.5v-3.4l2.6-.5.8-1.9-1.5-2.2 2.4-2.4 2.2 1.5 1.9-.8z"/><circle cx="12" cy="12" r="3.3"/></svg><kbd>O</kbd></button>
+<div id="note" role="status"></div><div id="fps"></div>
 <button id="ask"><kbd>E</kbd><span>앉아서 쉬기</span></button>
 <button id="pass"><kbd>E</kbd>넘어가기</button>
 <div id="fade"></div>
 <div class="touch" id="stick"><div id="nub"></div></div>
 <div class="touch" id="acts"><button class="a" data-act="attack" data-icon="sword" aria-label="검"></button><button class="b" data-act="block" data-icon="shield" aria-label="방패"></button><button class="c" data-act="roll" data-icon="roll" aria-label="구르기"></button><button class="d" data-act="fire" data-cool="fire" data-icon="fire" aria-label="파이어볼"></button><button class="e" data-act="bolt" data-cool="bolt" data-icon="bolt" aria-label="라이트닝볼트"></button></div>
-<div id="load"><h2>초원의 용사</h2><p id="load-text">준비 중</p></div>
+<div id="load"><h2>초원의 용사</h2><p id="load-text">준비 중</p><div class="menu"><button type="button" class="go" id="go">게임 시작</button><button type="button" id="setup">화질 설정</button></div></div>
 <!-- 진단: 게임이 켜지지 않을 때 원인을 화면에 보여 줍니다. 옛 브라우저에서도 돌도록 옛 문법으로 쓰고 게임보다 먼저 읽습니다.
      window.__report(제목, 내용)로 띄우고, window.__stage(단계)로 지금 단계를 적어 둡니다.
      휴대폰이 메모리가 모자라 페이지를 통째로 끄면 스크립트가 손쓸 수 없으니, 단계를 저장해 두었다가 다음에 열 때 알려 줍니다. -->
@@ -135,7 +154,7 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
     else show('오류: ' + (e.message || '알 수 없음'), (e.filename ? e.filename.split('/').pop() + ':' + e.lineno + ':' + e.colno : '') + (e.error && e.error.stack ? '\n' + e.error.stack : ''));
   }, true);
   addEventListener('unhandledrejection', function (e) { var r = e.reason; show('오류: ' + ((r && r.message) || r), r && r.stack); });
-  setTimeout(function () { var l = document.getElementById('load'); if (l && !l.classList.contains('gone')) show('40초가 지나도 시작하지 않았습니다', '화면의 글자: ' + (document.getElementById('load-text') || {}).textContent); }, 40000);
+  setTimeout(function () { var l = document.getElementById('load'); if (l && !l.classList.contains('gone') && !l.classList.contains('ready')) show('40초가 지나도 시작하지 않았습니다', '화면의 글자: ' + (document.getElementById('load-text') || {}).textContent); }, 40000);
 })();
 </script>
 <script type="module" src="/src/main.js"></script>
