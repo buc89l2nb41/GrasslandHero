@@ -170,15 +170,46 @@ export function makeFlyers(scene) { // 나비와 새: 날개 두 장
   };
 }
 
-// ---------- 소리 (파일 없이 만듭니다) ----------
-let ac, noiseBuf, master;
+// ---------- 소리 ----------
+// 효과음과 음악은 TuneSmith로 만든 파일(public/audio, tools/audio-copy.mjs)을 씁니다. 파일을 받기 전이나 못 받으면 예전처럼 즉석에서 합성합니다
+// 버스: 합성음(synth), 효과음 파일(fx), 음악(music), 물·모닥불 같은 이어지는 소리(amb). 모두 master를 거쳐 M 키로 함께 끕니다
+let ac, noiseBuf, master, synth, fxBus, musicBus, ambBus;
+const FILES = ['swing', 'heavy', 'hit', 'smash', 'block', 'hurt', 'roll', 'step', 'splash', 'wade', 'stroke', 'bounce', 'pop', 'slam', 'fire', 'boom', 'zap', 'river', 'campfire', 'village', 'field', 'boss', 'quest', 'item', 'victory'];
+// 소리마다 크기와 음높이 흔들림(센트). 발소리처럼 자주 나는 소리는 더 흔들어 같은 소리로 들리지 않게 합니다
+const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50], block: [0.85, 60], hurt: [0.9, 50], roll: [0.8, 80], step: [0.55, 150], splash: [0.8, 60], wade: [0.55, 150], stroke: [0.6, 90], bounce: [0.45, 200], pop: [0.8, 60], slam: [1, 30], fire: [0.85, 50], boom: [1, 40], zap: [0.95, 40] };
+const JINGLE = { item: 0.8, quest: 0.85, victory: 0.9 };
+const buf = {}, amb = {}, url = k => import.meta.env.BASE_URL + 'audio/' + k + '.' + (new Audio().canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'mp3');
+let song = null, duck = 1;
 export const sound = {
-  on: true,
-  wake() { if (ac) { if (ac.state === 'suspended') ac.resume(); return; } try { ac = new AudioContext(); master = ac.createGain(); master.gain.value = 0.35; master.connect(ac.destination); noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.wind(); } catch { ac = null; } },
-  wind() { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.5; const g = ac.createGain(); g.gain.value = 0.05; const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 0.13; lg.gain.value = 0.03; l.connect(lg).connect(g.gain); l.start(); s.connect(f).connect(g).connect(master); s.start(); },
-  hiss(f0, f1, t, v, q = 1) { if (!ac || !this.on) return; const n = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(0.001, n); g.gain.linearRampToValueAtTime(v, n + t * 0.25); g.gain.exponentialRampToValueAtTime(0.001, n + t); s.connect(f).connect(g).connect(master); s.start(n, Math.random() * 0.5, t + 0.02); },
-  tone(f0, f1, t, v, type = 'sine', at = 0) { if (!ac || !this.on) return; const n = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(max(20, f1), n + t); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(0.001, n + t); o.connect(g).connect(master); o.start(n); o.stop(n + t); },
+  on: true, want: null,
+  get playing() { return song?.k ?? null; }, get loaded() { return Object.keys(buf).length; }, // 확인용
+  wake() {
+    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    try {
+      ac = new AudioContext(); master = ac.createGain(); master.gain.value = 0.7; master.connect(ac.destination);
+      const bus = v => { const g = ac.createGain(); g.gain.value = v; g.connect(master); return g; }; synth = bus(0.5); fxBus = bus(0.85); musicBus = bus(0.42); ambBus = bus(0.7);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.wind(); this.load();
+    } catch { ac = null; }
+  },
+  // 효과음을 먼저, 음악은 그다음에 받습니다. 받는 대로 쓸 수 있습니다
+  async load() { for (const k of FILES) { try { const r = await fetch(url(k)); buf[k] = await ac.decodeAudioData(await r.arrayBuffer()); if (k === this.want) this.music(k); } catch { } } },
+  wind() { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 420; f.Q.value = 0.5; const g = ac.createGain(); g.gain.value = 0.05; const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = 0.13; lg.gain.value = 0.03; l.connect(lg).connect(g.gain); l.start(); s.connect(f).connect(g).connect(synth); s.start(); },
+  hiss(f0, f1, t, v, q = 1) { if (!ac || !this.on) return; const n = ac.currentTime, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noiseBuf; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + t); g.gain.setValueAtTime(0.001, n); g.gain.linearRampToValueAtTime(v, n + t * 0.25); g.gain.exponentialRampToValueAtTime(0.001, n + t); s.connect(f).connect(g).connect(synth); s.start(n, Math.random() * 0.5, t + 0.02); },
+  tone(f0, f1, t, v, type = 'sine', at = 0) { if (!ac || !this.on) return; const n = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(max(20, f1), n + t); g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(0.001, n + t); o.connect(g).connect(synth); o.start(n); o.stop(n + t); },
+  file(k) { const [v, cents] = FX[k], s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.detune.value = (Math.random() * 2 - 1) * cents; g.gain.value = v * (1 - Math.random() * 0.15); s.connect(g).connect(fxBus); s.start(); },
+  // 배경음 바꾸기: 앞 곡은 1.6초에 걸쳐 줄이고 새 곡은 처음부터 키웁니다. null이면 음악을 멈춥니다
+  music(k) {
+    this.want = k; if (!ac || (song && song.k === k) || (k && !buf[k])) return; const n = ac.currentTime;
+    if (song) { const o = song; o.g.gain.cancelScheduledValues(n); o.g.gain.setValueAtTime(o.g.gain.value, n); o.g.gain.linearRampToValueAtTime(0, n + 1.6); o.s.stop(n + 1.7); song = null; }
+    if (!k) return; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.setValueAtTime(0, n); g.gain.linearRampToValueAtTime(1, n + (k === 'boss' ? 0.4 : 2)); s.connect(g).connect(musicBus); s.start(n + 0.05); song = { k, s, g };
+  },
+  // 짧은 축하 가락: 그동안 배경음을 낮춥니다
+  jingle(k) { if (!ac || !this.on || !buf[k]) return false; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; g.gain.value = JINGLE[k]; s.connect(g).connect(musicBus); s.start(); duck = buf[k].duration; return true; },
+  // 이어지는 소리의 크기(0~1): 강물, 모닥불. 매 프레임 불러 부드럽게 따라갑니다
+  ambient(k, v) { if (!ac || !buf[k]) return; let a = amb[k]; if (!a) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(ambBus); s.start(); a = amb[k] = g; } a.gain.setTargetAtTime(v, ac.currentTime, 0.4); },
+  update(dt) { if (!ac) return; duck = max(0, duck - dt); const n = ac.currentTime; master.gain.setTargetAtTime(this.on ? 0.7 : 0, n, 0.05); musicBus.gain.setTargetAtTime(duck > 0 ? 0.1 : 0.42, n, duck > 0 ? 0.08 : 0.6); },
   play(k) {
+    if (!ac || !this.on) return; if (buf[k] && FX[k]) { this.file(k); return; } if (JINGLE[k] && this.jingle(k)) return;
     if (k === 'swing') this.hiss(900, 3200, 0.16, 0.5); else if (k === 'heavy') { this.hiss(500, 2600, 0.26, 0.6); } else if (k === 'hit') { this.hiss(2400, 500, 0.1, 0.9); this.tone(230, 70, 0.14, 0.55, 'triangle'); this.tone(120, 45, 0.12, 0.5); }
     else if (k === 'smash') { this.hiss(4200, 600, 0.07, 1.1, 0.7); this.hiss(1300, 180, 0.22, 0.9); this.tone(170, 38, 0.3, 1.0); this.tone(340, 80, 0.1, 0.5, 'square'); }
     else if (k === 'bounce') { this.tone(150, 60, 0.11, 0.45); this.hiss(700, 250, 0.08, 0.3); } else if (k === 'pop') { this.tone(300, 900, 0.12, 0.35); this.hiss(700, 2200, 0.22, 0.4); }
@@ -186,6 +217,6 @@ export const sound = {
     else if (k === 'splash') { this.hiss(1800, 420, 0.5, 0.8, 0.6); this.tone(170, 60, 0.18, 0.35); } else if (k === 'wade') this.hiss(1300, 600, 0.16, 0.2, 0.8); else if (k === 'stroke') this.hiss(700, 1500, 0.34, 0.16, 0.7);
     else if (k === 'fire') { this.hiss(300, 1900, 0.34, 0.75, 0.6); this.tone(130, 60, 0.3, 0.4); } else if (k === 'boom') { this.hiss(1600, 90, 0.75, 1.3, 0.5); this.tone(110, 26, 0.65, 1.1); this.hiss(4800, 900, 0.09, 0.8, 0.7); }
     else if (k === 'zap') { for (let i = 0; i < 5; i++) setTimeout(() => this.hiss(7000 - i * 700, 2200, 0.05, 0.8, 0.8), i * 38 + Math.random() * 20); this.tone(1900, 120, 0.16, 0.3, 'sawtooth'); this.tone(90, 34, 0.45, 0.8); this.hiss(900, 120, 0.6, 0.6, 0.5); }
-    else if (k === 'step') this.hiss(650, 380, 0.07, 0.11, 0.7); else if (k === 'heal') { this.tone(392, 440, 0.5, 0.09); this.tone(587, 659, 0.6, 0.07, 'sine', 0.09); } else if (k === 'roll') this.hiss(350, 900, 0.3, 0.3); else if (k === 'win') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.5, 0.28, 'triangle', i * 0.13));
+    else if (k === 'step') this.hiss(650, 380, 0.07, 0.11, 0.7); else if (k === 'heal') { this.tone(392, 440, 0.5, 0.09); this.tone(587, 659, 0.6, 0.07, 'sine', 0.09); } else if (k === 'roll') this.hiss(350, 900, 0.3, 0.3); else if (k === 'win' || JINGLE[k]) [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.5, 0.28, 'triangle', i * 0.13));
   },
 };

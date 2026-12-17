@@ -24,7 +24,7 @@ import { Monster, spawnSpot, kingSpot } from './monsters.js';
 import { Particles, Trail, Rings, makePollen, makeFlyers, makeFlames, sound } from './fx.js';
 import { Magic, SPELLS } from './magic.js';
 import { makePost } from './post.js';
-import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage } from './world.js';
+import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage, riverD } from './world.js';
 import { addRing, updateRings, setWake } from './water.js';
 import { spray } from './fountain.js';
 
@@ -74,8 +74,8 @@ async function build() {
   for (let left = 1, all = 0; left > 0;) { left = meadow.lod(hero.pos, 12); all = max(all, left); await say(`초원에 풀을 심는 중 ${Math.round((1 - left / (all || 1)) * 100)}%`); }
   await say('용사를 깨우는 중'); folk = makeFolk(scene); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
   chief = folk.looks.find(o => o.name === '촌장'); dyer = folk.looks.find(o => o.job === 'stir');
-  parts = new Particles(scene); loot = new Loot(scene, { parts, pick: (k, d) => { sound.play(k === 'king' ? 'win' : 'heal'); const I = ITEMS[k], c = new THREE.Color(I.color); showGot(I.name, k, k === 'king' ? 0 : loot.n[k]); parts.burst(d.x, d.y, d.z, 10, { size: 0.05, col: [c.r * 2, c.g * 2, c.b * 2], speed: 2, up: 1, life: 0.5, drag: 2 }); if (k === 'king') banner('왕방울을 얻었습니다', '염색집 주인에게 가져다주세요'); } });
-  shop = new DyeShop(loot, { wear: (p, d) => (p === 'cape' ? hero.cape.paint(d.cape) : dyeTunic(d.tunic)), frame: dyeShot, done: (p, d) => { const c = new THREE.Color(d.cape); sound.play('wade'); sound.play('heal'); parts.burst(hero.pos.x, hero.pos.y + 1.1, hero.pos.z, 34, { kind: 2, size: 0.06, col: [c.r * 1.5, c.g * 1.5, c.b * 1.5], speed: 2.6, up: 1.6, g: 8, life: 0.8 }); } });
+  parts = new Particles(scene); loot = new Loot(scene, { parts, pick: (k, d) => { sound.play(k === 'king' ? 'item' : 'heal'); const I = ITEMS[k], c = new THREE.Color(I.color); showGot(I.name, k, k === 'king' ? 0 : loot.n[k]); parts.burst(d.x, d.y, d.z, 10, { size: 0.05, col: [c.r * 2, c.g * 2, c.b * 2], speed: 2, up: 1, life: 0.5, drag: 2 }); if (k === 'king') banner('왕방울을 얻었습니다', '염색집 주인에게 가져다주세요'); } });
+  shop = new DyeShop(loot, { wear: (p, d) => (p === 'cape' ? hero.cape.paint(d.cape) : dyeTunic(d.tunic)), frame: dyeShot, done: (p, d) => { const c = new THREE.Color(d.cape); sound.play('wade'); sound.play('item'); parts.burst(hero.pos.x, hero.pos.y + 1.1, hero.pos.z, 34, { kind: 2, size: 0.06, col: [c.r * 1.5, c.g * 1.5, c.b * 1.5], speed: 2.6, up: 1.6, g: 8, life: 0.8 }); } });
   dyer.script = c => shop.script(c.done && !c.king); quests = new Quests({ looks: folk.looks, old, chief, dyer, escort, loot, shop, game, reward, start: () => { hud(); banner(`몬스터 ${GOAL}마리 잡기`, '다리 건너 초원으로 나가세요'); } }); folk.on = workFx; trail = new Trail(scene); rings = new Rings(scene, parts); pollen = makePollen(scene); flyers = makeFlyers(scene); const flames = makeFlames(scene, village.userData.lamps, parts); magic = new Magic(scene, camera, { parts, rings, flare, monsters, flames, strike: strikeMagic, shake: impact, play: k => sound.play(k) }); await magic.load(renderer);
   const lilies = makeWaterPlants(); scene.add(lilies);
   water = makeWater(renderer, scene, [meadow, pollen, parts.o, lilies, pebbles, paving]); scene.add(water);
@@ -185,7 +185,7 @@ function pop(m) {
   const { x, y, z } = m.pos, s = m.kind === 'king' ? 3 : 1, c = colorOf(m); sound.play('pop');
   parts.burst(x, y + 0.45 * s, z, 22 * s, { kind: 2, size: 0.15 * s, col: c, speed: 4 * Math.sqrt(s), up: 2.2, g: 11, life: 0.9 }); parts.burst(x, y + 0.4 * s, z, 8 * s, { kind: 1, size: 0.6 * s, grow: 0.9, col: c.map(v => v * 0.35 + 0.42), a: 0.62, speed: 1.4 * s, life: 0.6 });
   parts.burst(x, y + 0.5, z, 10 * s, { size: 0.07, col: [1.9, 1.45, 0.6], speed: 0.9, up: 0.5, life: 1.1, drag: 2 }); rings.add(x, y, z, 1.5 * s, c, 0.45);
-  if (m.kind === 'king') { impact(0, 0, { stop: 0.08, shake: 0.65, punch: 1.2, buzz: 120 }); rings.add(x, y, z, 8, [1.6, 1.4, 0.8], 0.8); sound.play('slam'); game.winT = 4.5; banner('마을에 평화가 돌아왔습니다', '왕슬라임을 물리쳤습니다'); sound.play('win'); }
+  if (m.kind === 'king') { impact(0, 0, { stop: 0.08, shake: 0.65, punch: 1.2, buzz: 120 }); rings.add(x, y, z, 8, [1.6, 1.4, 0.8], 0.8); sound.play('slam'); game.winT = 4.5; banner('마을에 평화가 돌아왔습니다', '왕슬라임을 물리쳤습니다'); sound.play('victory'); }
 }
 function callKing() {
   const at = kingSpot(hero.pos, hero.yaw); if (!at) return; const [x, z] = at, k = new Monster(scene, 'king', x, z); k.cool = 1.6; game.kingDue = false;
@@ -273,7 +273,7 @@ function updateSit(dt, w) {
 const dialog = new Dialog(sound), bag = new Bag(sound, () => ({ n: loot.n, now: shop.now, open: shop.open, sword: quests.sword }));
 // 보답 받기
 function reward(k, from) {
-  const h = hero; sound.play('win'); parts.burst(h.pos.x, h.pos.y + 1.2, h.pos.z, 26, { size: 0.07, col: [2.2, 1.6, 0.6], speed: 2.4, up: 1.6, life: 0.9, drag: 2 });
+  const h = hero; sound.play('quest'); parts.burst(h.pos.x, h.pos.y + 1.2, h.pos.z, 26, { size: 0.07, col: [2.2, 1.6, 0.6], speed: 2.4, up: 1.6, life: 0.9, drag: 2 });
   if (k === 'heart') { h.maxHp += 2; h.hp = h.maxHp; hud(); banner('하트가 한 칸 늘었습니다', from); $('hp').animate?.([{ transform: 'scale(1.18)' }, { transform: 'none' }], 600); }
   else if (k === 'sword') banner('검이 더 강해졌습니다', from);
   else { loot.n[k] += 2; showGot(ITEMS[k].name, k, loot.n[k]); banner(`${ITEMS[k].name} 2개를 받았습니다`, from); }
@@ -498,6 +498,15 @@ function updateSun() { // 그림자 칸에 맞춰 움직여 떨림을 막습니�
   sun.target.position.copy(c3); sun.position.copy(c3).addScaledVector(SUN, 90); sun.target.updateMatrixWorld();
 }
 let smokeT = 0, dropT = 0;
+// 배경음: 왕슬라임 곁에서는 전투 곡, 마을 안과 마을을 처음 보여 주는 장면에서는 마을 곡, 밖에서는 초원 곡. 왕슬라임을 이긴 직후에는 축하 가락만 납니다
+// 강물과 모닥불 소리는 카메라가 가까울수록 커집니다
+let camps = null;
+function updateAudio(dt) {
+  const h = hero.pos, c = camera.position, K = game.king, fight = K?.alive && hypot(K.pos.x - h.x, K.pos.z - h.z) < 45;
+  if (game.ready) sound.music(fight ? 'boss' : game.winT > 0 ? null : (game.scene && !game.scene.intro) || inVillage(h.x, h.z, 2) ? 'village' : 'field'); sound.update(dt);
+  camps ??= village.userData.lamps.filter(l => l.fire >= 1); let f = 0; for (const l of camps) f = max(f, smooth(16, 2, hypot(l.x - c.x, l.z - c.z)));
+  sound.ambient('campfire', f * 1.4); sound.ambient('river', smooth(30, 4, riverD(c.x, c.z)) * 0.8);
+}
 function frame(real) {
   // 히트스톱: 거의 멈춤 → 큰 타격 뒤에는 잠깐 느린 동작 → 원래 속도
   game.stop = max(0, game.stop - real); const held = game.stop > 0; if (!held) game.slow = max(0, (game.slow ?? 0) - real); const dt = held ? real * 0.02 : real * (game.slow > 0 ? lerp(1, 0.35, smooth(0, 0.18, game.slow)) : 1); game.time += dt; U.uTime.value = game.time;
@@ -517,7 +526,7 @@ function frame(real) {
   dropT -= dt; if (dropT <= 0) { dropT = 0.05; const f = village.userData.fountain; if (hypot(f.x - focus.x, f.z - focus.z) < 32) spray(parts); }
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 
     const w = village.userData.wheel.position; parts.emit(w.x + (Math.random() - 0.5), w.y - 1.3, w.z + 1.5 - Math.random() * 3, { kind: 1, col: [0.95, 0.98, 1], a: 0.5, size: 0.35, grow: 1.2, life: 0.7, vy: 0.9 }); }
-  updateLamps(real); updateCamera(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
+  updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
   game.hurt = max(0, game.hurt - real * 1.4); if (LITE) { const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = cap === 30 || beat++ % 2 === 0; } else water.reflect(camera); post.render(game.hurt, cam.punch); overlay(real);
 }
 let last = 0, slow = 0, fps = 60, beat = 0, cap = LITE ? 60 : 0, tick = 0, gaps = [], roof = LITE ? 0.85 : 1, good = 0, bad = 0; // cap 1초에 그릴 장수의 한도, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다)
@@ -559,5 +568,5 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
+window.__game = { game, sound,get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
 build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; });
