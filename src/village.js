@@ -25,10 +25,23 @@ function guess(color) {
   guesses.set(color, m); return m;
 }
 // 쓰지 않는 점을 빼고, 면마다 점을 나눠 쓰게 둡니다
+// 점이 면마다 따로 있는 조각(공 모양 등)은 자리와 방향이 같은 점을 하나로 합칩니다. 뒤에 붙는 값은 모두 자리로 정해지므로 모양은 그대로이고 점만 줄어듭니다
+// 같은 공 모양(같은 잘게 나눈 정도)은 합치는 방법이 같으므로 한 번 구해 두고 다시 씁니다
+const welds = new Map();
+function weld(P, N) {
+  const n = P.count, idx = new Array(n), from = [], seen = new Map(), r = v => Math.round(v * 1e5);
+  for (let i = 0; i < n; i++) { const k = `${r(P.getX(i))},${r(P.getY(i))},${r(P.getZ(i))},${r(N.getX(i))},${r(N.getY(i))},${r(N.getZ(i))}`; let j = seen.get(k); if (j === undefined) { j = from.length; seen.set(k, j); from.push(i); } idx[i] = j; }
+  return { idx, from };
+}
 function tidy(geo) {
   const g = geo.clone(), P = geo.attributes.position, N = geo.attributes.normal, I = geo.index; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
-  if (!I) { g.setIndex(Array.from({ length: P.count }, (_, i) => i)); return g; }
-  const to = new Int32Array(P.count).fill(-1), from = [], idx = new Array(I.count); for (let i = 0; i < I.count; i++) { const q = I.getX(i); if (to[q] < 0) { to[q] = from.length; from.push(q); } idx[i] = to[q]; }
+  let idx, from;
+  if (!I) { // 기억해 둔 방법은 합칠 점들의 자리·방향이 정말 같은지 확인하고 씁니다(깎은 돌처럼 면마다 방향이 다른 조각이 있습니다)
+    const key = geo.type === 'IcosahedronGeometry' ? `${geo.parameters.detail}:${P.count}` : null, w = key && welds.get(key), A = P.array, B = N.array;
+    let ok = !!w; if (ok) for (let i = 0; i < P.count && ok; i++) { const j = w.from[w.idx[i]]; for (let c = 0; c < 3; c++) if (Math.abs(A[i * 3 + c] - A[j * 3 + c]) > 1e-4 || Math.abs(B[i * 3 + c] - B[j * 3 + c]) > 1e-4) { ok = false; break; } }
+    ({ idx, from } = ok ? w : weld(P, N)); if (key && !w) welds.set(key, { idx, from });
+  }
+  else { const to = new Int32Array(P.count).fill(-1); from = []; idx = new Array(I.count); for (let i = 0; i < I.count; i++) { const q = I.getX(i); if (to[q] < 0) { to[q] = from.length; from.push(q); } idx[i] = to[q]; } }
   for (const [k, A] of [['position', P], ['normal', N]]) { const a = new Float32Array(from.length * 3); from.forEach((q, i) => { a[i * 3] = A.getX(q); a[i * 3 + 1] = A.getY(q); a[i * 3 + 2] = A.getZ(q); }); g.setAttribute(k, new THREE.BufferAttribute(a, 3)); }
   g.setIndex(idx); return g;
 }
@@ -43,30 +56,60 @@ function slim(g) {
   pack('color', n => { const h = half(n); for (let i = 0; i < n; i++) h.set(i * 4 + 3, 1); return h; });
   g.computeBoundingSphere(); g.computeBoundingBox(); for (const k in g.attributes) if (k !== 'position') g.attributes[k].onUpload(free); return g;
 }
+// 멀리서 볼 거친 조각: 조각을 축마다 몇 칸으로 나눠, 같은 칸에서 같은 쪽을 보는 점을 하나로 모읍니다.
+// 면이 보는 쪽(여섯 방향)을 따로 모으므로 상자 모서리는 살고, 둥근 돌과 잘게 나눈 벽만 성글어집니다. 아주 작은 조각은 뺍니다(null)
+const DROP = 0.08, CELL = 0.3, LOD_FAR = 40;
+function coarse(g, b) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array, n = P.length / 3, I = g.index.array;
+  const lo = [b.min.x, b.min.y, b.min.z], ext = [b.max.x - lo[0], b.max.y - lo[1], b.max.z - lo[2]]; if (Math.max(...ext) < DROP) return null; if (n <= 24) return g;
+  const D = ext.map(e => Math.min(8, Math.max(2, Math.ceil(e / CELL)))), slot = new Int32Array(D[0] * D[1] * D[2] * 6).fill(-1), to = new Int32Array(n), sum = [];
+  for (let i = 0; i < n; i++) {
+    let key = 0; for (let a = 0; a < 3; a++) key = key * D[a] + (ext[a] > 0 ? Math.min(D[a] - 1, Math.floor((P[i * 3 + a] - lo[a]) / ext[a] * D[a])) : 0);
+    const x = N[i * 3], y = N[i * 3 + 1], z = N[i * 3 + 2], ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z), face = ax >= ay && ax >= az ? (x > 0 ? 0 : 1) : ay >= az ? (y > 0 ? 2 : 3) : (z > 0 ? 4 : 5); key = key * 6 + face;
+    let j = slot[key]; if (j < 0) { j = slot[key] = sum.length; sum.push([0, 0, 0, 0, 0, 0, 0]); } const s = sum[j]; for (let a = 0; a < 3; a++) { s[a] += P[i * 3 + a]; s[a + 3] += N[i * 3 + a]; } s[6]++; to[i] = j;
+  }
+  if (sum.length > n * 0.8) return g;
+  const idx = [], seen = new Set(); for (let i = 0; i < I.length; i += 3) { const a = to[I[i]], c = to[I[i + 1]], d = to[I[i + 2]]; if (a === c || c === d || a === d) continue; const k = [a, c, d].sort((p, q) => p - q).join(); if (seen.has(k)) continue; seen.add(k); idx.push(a, c, d); }
+  if (!idx.length) return null;
+  const pos = new Float32Array(sum.length * 3), nor = new Float32Array(sum.length * 3); sum.forEach((s, j) => { const l = Math.hypot(s[3], s[4], s[5]) || 1; for (let a = 0; a < 3; a++) { pos[j * 3 + a] = s[a] / s[6]; nor[j * 3 + a] = s[a + 3] / l; } });
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); out.setIndex(idx); return out;
+}
+// 마을을 어떻게 지을지: high 가까운 집은 원래대로·먼 집은 거친 조각, simple 거친 조각만(메모리를 덜 씀)
+const MODE = { high: true, low: true, lods: [] };
 class Kit {
-  constructor(seed) { this.list = []; this.R = rng(seed); this.base = new THREE.Matrix4(); }
+  // wide: 마을 곳곳에 흩어진 것을 한 덩어리로 묶은 것. 거리로 바꿀 수 없으니 high에서는 원래 조각만 씁니다
+  constructor(seed, wide = false) { this.list = []; this.low = []; this.R = rng(seed); this.base = new THREE.Matrix4(); this.hi = MODE.high; this.lo = MODE.low && !(MODE.high && wide); }
   at(x, y, z, rot = 0) { this.base.makeRotationY(rot).setPosition(x, y, z); return this; }
   // m: 재질 번호 (shared.js의 crafted). 비우면 색을 보고 정합니다.
   add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, vary = 0.1, m) { return this.put(geo, color, new THREE.Matrix4().compose(new V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new V3(1, 1, 1)), vary, m); }
   // warp: 집 전체를 조금 기울이고 처지게 하는 함수, tint: 자리마다 때와 그을음을 입히는 함수 (집 안 좌표)
   put(geo, color, matrix, vary = 0.1, m = this.m ?? guess(color)) {
-    const g = tidy(geo);
-    { // 조각 자신의 좌표를 긴 쪽이 x가 되게 적어 둡니다. 조각마다 무늬가 겹치지 않게 조금씩 밉니다
-      g.computeBoundingBox(); const b = g.boundingBox, s = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z], o = [0, 1, 2].sort((i, j) => s[j] - s[i]), p = g.attributes.position.array, l = new Float32Array(p.length), q = this.R(), mid = b.getCenter(new V3()).toArray(), box = geo.type === 'BoxGeometry', z = new Float32Array(p.length / 3 * 4);
+    const g = tidy(geo); g.computeBoundingBox();
+    // 조각 자신의 좌표를 긴 쪽이 x가 되게 적어 둡니다. 조각마다 무늬가 겹치지 않게 조금씩 밉니다. 거친 조각도 같은 값을 써서 멀리서 봐도 무늬와 색이 같습니다
+    const b = g.boundingBox, s = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z], o = [0, 1, 2].sort((i, j) => s[j] - s[i]), q = this.R(), mid = b.getCenter(new V3()).toArray(), box = geo.type === 'BoxGeometry';
+    const c = new THREE.Color(color).multiplyScalar(1 + (this.R() - 0.5) * 2 * vary), lo = this.lo ? coarse(g, b) : null;
+    const finish = g => {
+      const p = g.attributes.position.array, l = new Float32Array(p.length), z = new Float32Array(p.length / 3 * 4);
       for (let i = 0, j = 0; i < p.length; i += 3, j += 4) { for (let a = 0; a < 3; a++) { l[i + a] = p[i + o[a]] - mid[o[a]]; z[j + a] = box || a === 0 ? s[o[a]] / 2 : 50; } z[j + 3] = q; } // 둥근 조각은 양 끝만 닳습니다
       g.setAttribute('aLoc', new THREE.BufferAttribute(l, 3)); g.setAttribute('aSize', new THREE.BufferAttribute(z, 4)); g.setAttribute('aMat', new THREE.BufferAttribute(new Float32Array(p.length / 3).fill(m), 1));
-    }
-    g.applyMatrix4(matrix); const c = new THREE.Color(color).multiplyScalar(1 + (this.R() - 0.5) * 2 * vary), P = g.attributes.position, n = P.count, a = new Float32Array(n * 3), v = new V3();
-    for (let i = 0; i < n; i++) { let t = 1; if (this.warp || this.tint) { v.fromBufferAttribute(P, i); if (this.tint) t = this.tint(v); if (this.warp) { this.warp(v); P.setXYZ(i, v.x, v.y, v.z); } } a[i * 3] = c.r * t; a[i * 3 + 1] = c.g * t; a[i * 3 + 2] = c.b * t; }
-    g.applyMatrix4(this.base);
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-    { // 강의 물기: 물 위 높이, 땅 위 높이, 강의 영향, 물보라. soak는 늘 젖은 물건, fresh는 새로 갈아 끼운 나무
-      const D = new Float32Array(n * 4), s = this.splash, f = this.fresh ? 0.25 : 1;
-      for (let i = 0; i < n; i++) { if (this.soak) { D.set([9, 9, this.fresh ? 0.2 : 0, this.fresh ? -1 : this.soak], i * 4); continue; } const x = P.getX(i), y = P.getY(i), z = P.getZ(i), q = site(x, z); D.set([y - q.w, y - q.g, q.k * f, this.fresh ? -1 : s ? smooth(s.r, s.r * 0.35, hypot(x - s.x, y - s.y, z - s.z)) * s.k : 0], i * 4); }
-      g.setAttribute('aDamp', new THREE.BufferAttribute(D, 4));
-    }
-    this.list.push(g); return this;
+      g.applyMatrix4(matrix); const P = g.attributes.position, n = P.count, a = new Float32Array(n * 3), v = new V3();
+      for (let i = 0; i < n; i++) { let t = 1; if (this.warp || this.tint) { v.fromBufferAttribute(P, i); if (this.tint) t = this.tint(v); if (this.warp) { this.warp(v); P.setXYZ(i, v.x, v.y, v.z); } } a[i * 3] = c.r * t; a[i * 3 + 1] = c.g * t; a[i * 3 + 2] = c.b * t; }
+      g.applyMatrix4(this.base);
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+      { // 강의 물기: 물 위 높이, 땅 위 높이, 강의 영향, 물보라. soak는 늘 젖은 물건, fresh는 새로 갈아 끼운 나무
+        const D = new Float32Array(n * 4), s = this.splash, f = this.fresh ? 0.25 : 1;
+        for (let i = 0; i < n; i++) { if (this.soak) { D.set([9, 9, this.fresh ? 0.2 : 0, this.fresh ? -1 : this.soak], i * 4); continue; } const x = P.getX(i), y = P.getY(i), z = P.getZ(i), q = site(x, z); D.set([y - q.w, y - q.g, q.k * f, this.fresh ? -1 : s ? smooth(s.r, s.r * 0.35, hypot(x - s.x, y - s.y, z - s.z)) * s.k : 0], i * 4); }
+        g.setAttribute('aDamp', new THREE.BufferAttribute(D, 4));
+      }
+      return g;
+    };
+    const full = this.hi || lo === g ? finish(g) : null, rough = lo === g ? full : lo && finish(lo); if (this.hi) this.list.push(full); if (rough) this.low.push(rough);
+    this.last = [...new Set([this.hi ? full : null, rough].filter(Boolean))]; return this;
   }
+  // 방금 넣은 조각을 옮깁니다(원래 조각과 거친 조각 둘 다)
+  shift(o) { for (const g of this.last ?? []) g.translate(o.x, o.y, o.z); return this; }
+  // 이미 다 만든 조각(야영지의 짚·통나무)은 그대로 넣습니다
+  keep(g) { if (this.hi) this.list.push(g); if (this.lo) this.low.push(g); return this; }
   box(w, h, d, color, x, y, z, rx, ry, rz, vary, m) { const q = l => this.warp ? Math.min(12, Math.max(1, Math.ceil(l / 0.6))) : 1; return this.add(new THREE.BoxGeometry(w, h, d, q(w), q(h), q(d)), color, x, y, z, rx, ry, rz, vary, m); }
   cyl(r0, r1, h, color, x, y, z, n = 10, rx, ry, rz) { return this.add(new THREE.CylinderGeometry(r0, r1, h, n), color, x, y, z, rx, ry, rz); }
   ball(r, color, x, y, z) {
@@ -74,7 +117,14 @@ class Kit {
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); n.setXYZ(i, v.x, v.y, v.z); if (leafy) { const s = r * (1.12 + 0.20 * sin(v.x * 8 + q) * sin(v.y * 9 + q) + 0.16 * sin(v.z * 13 + q * 2)); p.setXYZ(i, v.x * s, v.y * s, v.z * s); } } // 잎 뭉치는 울퉁불퉁하게
     return this.add(g, color, x, y, z, 0, 0, 0, 0.1, leafy ? 9 : 0);
   }
-  mesh(mat) { const m = new THREE.Mesh(slim(mergeGeometries(this.list)), mat); this.list = []; m.castShadow = m.receiveShadow = true; return m; }
+  // 원래 조각과 거친 조각을 둘 다 만들었으면 묶어서 돌려주고, 거리에 따라 하나만 보이게 합니다(MODE.lods)
+  // 거친 쪽은 충돌·시야 검사에서 빼도록 표시합니다(twin)
+  mesh(mat) {
+    const make = list => { if (!list.length) return null; const m = new THREE.Mesh(slim(mergeGeometries(list)), mat); m.castShadow = m.receiveShadow = true; return m; };
+    const hi = this.hi ? make(this.list) : null, lo = this.lo ? make(this.low) : null; this.list = []; this.low = [];
+    if (!hi || !lo) return hi || lo || new THREE.Group();
+    const g = new THREE.Group(); hi.userData.lod = true; lo.userData.twin = true; lo.raycast = () => {}; lo.visible = false; g.add(hi, lo); MODE.lods.push({ hi, lo }); return g;
+  }
 }
 const C = { wall: 0xf0e2c4, timber: 0x6a4630, stone: 0xa39c8d, dark: 0x4a3324, glass: 0x34506b, door: 0x7d4a2a, gold: 0xe0aa3e, iron: 0x3b3d42 };
 
@@ -222,19 +272,21 @@ function landmarks(k, smoke) {
     // 조각배: 길게 휜 널을 겹쳐 붙인 배
     const bx = 2.6, bz = len - 4.4, hull = t => 0.66 * Math.sqrt(Math.max(0.004, 1 - Math.abs(t) ** 2.6)); for (const s of [-1, 1]) for (let r = 0; r < 4; r++) { const g = new THREE.BoxGeometry(4, 0.155, 0.035, 16, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getX(i) / 2; p.setXYZ(i, s * (hull(t) * [0.60, 0.82, 0.95, 1.02][r] + p.getZ(i) + (p.getY(i) > 0 ? 0.03 : 0)), -0.12 + r * 0.14 + p.getY(i) + t * t * (0.10 + r * 0.035), t * 2); } if (s > 0) { const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]]; } g.computeVertexNormals(); k.add(g, [0x7d5f42, 0x8c6f50, 0x73573d, 0xa4855f][r], bx, 0, bz, 0, 0.12, 0, 0.1, 1); }
     for (let i = 0; i < 7; i++) { // 바닥 널: 배 모양을 따라 끝이 좁아집니다
-      const g = new THREE.BoxGeometry(3.86, 0.03, 0.17, 16, 1, 1), p = g.attributes.position, c = (i - 3) * 0.175; for (let j = 0; j < p.count; j++) { const t = p.getX(j) / 2, z = c + p.getZ(j), m = hull(t) * 0.86; p.setZ(j, Math.max(-m, Math.min(m, z)) - c); p.setY(j, p.getY(j) + t * t * 0.14); } k.add(g.rotateY(PI / 2), 0x80654a, bx + c * 0, 0.05, bz, 0, 0.12, 0, 0.2, 1); const l = k.list.at(-1), d = new THREE.Matrix4().extractRotation(k.base), o = new V3(cos(0.12) * -c, 0, sin(0.12) * c).applyMatrix4(d); l.translate(o.x, o.y, o.z); }
+      const g = new THREE.BoxGeometry(3.86, 0.03, 0.17, 16, 1, 1), p = g.attributes.position, c = (i - 3) * 0.175; for (let j = 0; j < p.count; j++) { const t = p.getX(j) / 2, z = c + p.getZ(j), m = hull(t) * 0.86; p.setZ(j, Math.max(-m, Math.min(m, z)) - c); p.setY(j, p.getY(j) + t * t * 0.14); } k.add(g.rotateY(PI / 2), 0x80654a, bx + c * 0, 0.05, bz, 0, 0.12, 0, 0.2, 1); const d = new THREE.Matrix4().extractRotation(k.base), o = new V3(cos(0.12) * -c, 0, sin(0.12) * c).applyMatrix4(d); k.shift(o); }
     for (const s of [-1, 1]) pole(k, 0.95, 0.065, 0.05, 0x6b5038, bx + sin(0.12) * s * 2, 0.24, bz + cos(0.12) * s * 2, 0, PI / 2 + 0.12, -s * 0.25 + PI / 2, 8); // 뱃머리와 꼬리 기둥 for (const q of [-0.9, 0.5]) k.box(1.2, 0.05, 0.28, 0x9c7d58, bx + q * 0.12, 0.2, bz + q, 0, 0.12, 0, 0.15, 1); for (const s of [-1, 1]) { pole(k, 2.5, 0.028, 0.024, 0xa98d66, bx + s * 0.22, 0.29, bz - 0.1, 0, PI / 2 + 0.12 + s * 0.05, 0, 7); k.box(0.15, 0.03, 0.5, 0xa98d66, bx + s * 0.3, 0.29, bz + 1.3, 0, 0.1, 0, 0.1, 1); }
   }
   makeCamps(k, LAMPS, smoke);
 }
 
-export function makeVillage() {
-  const group = new THREE.Group(), smoke = [], k = new Kit(404), mat = crafted();
+// detail: 'high' 가까운 집은 원래대로·먼 집은 거친 조각, 'simple' 거친 조각만
+export function makeVillage(detail = 'high') {
+  MODE.high = detail !== 'simple'; MODE.low = true; MODE.lods = [];
+  const group = new THREE.Group(), smoke = [], k = new Kit(404, true), mat = crafted();
   const BUILD = { ...SHOPS, ...HOMES }, vats = [];
   for (const h of HOUSES) { const q = new Kit(SHOPS[h.kind] ? 900 + h.kind.length * 31 : 1200 + HOUSES.indexOf(h) * 37); if (h.kind === 'mill') { const z = h.z + h.d / 2 + 3.1; q.splash = { x: h.x + 1.2, y: waterY(h.x + 1.2, z) + 1.2, z, r: 4.6, k: 0.9 }; q.aged = true; } BUILD[h.kind](q, h, { smoke, lamps: LAMPS, vats, barrel, lantern, solid: (x, z, r) => addSolid(h.x + x * h.c + z * h.s, h.z - x * h.s + z * h.c, r) }); const m = q.mesh(mat); m.name = h.kind; group.add(m); }
   bridge(k); props(k);
   group.add(k.mesh(mat));
-  const far = new Kit(77); landmarks(far, smoke); group.add(far.mesh(mat));
+  const far = new Kit(77, true); landmarks(far, smoke); group.add(far.mesh(mat));
   const tk = new Kit(88), flag = makeTower(tk, POI.tower1); group.add(tk.mesh(mat), flag.mesh);
   // 물레방아
   const w = new Kit(5); w.soak = 0.85; const mill = HOUSES.find(h => h.kind === 'mill');
@@ -244,6 +296,8 @@ export function makeVillage() {
   const wheel = w.mesh(mat), wz = mill.z + mill.d / 2 + 3.1, wy = waterY(mill.x + 1.2, wz); wheel.position.set(mill.x + 1.2, wy + 1.45, wz); group.add(wheel);
   const ax = new Kit(6).at(0, wy, 0); for (const q of [0.2, 2.2]) { ax.box(0.3, 0.3, 3.8, C.timber, mill.x + q, 1.45, wz - 1.6); stilt(ax, 0.32, 1.62, -1.8, C.timber, mill.x + q, wz); }
   group.add(ax.mesh(mat));
-  group.userData = { wheel, flag: flag.update, smoke, lamps: LAMPS, vats, fountain: new V3(0, height(0, PLAZA.z) + 3, PLAZA.z) };
+  // 거리에 따라 원래 조각과 거친 조각 중 하나만 보입니다. far: 덩어리 겉면에서 이만큼 넘게 떨어지면 거친 조각
+  const lods = MODE.lods, c = new V3(), lod = (p, far = LOD_FAR) => { for (const L of lods) { const S = L.hi.geometry.boundingSphere, near = c.copy(S.center).applyMatrix4(L.hi.matrixWorld).distanceTo(p) - S.radius < far; if (L.hi.visible !== near) { L.hi.visible = near; L.lo.visible = !near; } } };
+  group.userData = { wheel, flag: flag.update, smoke, lamps: LAMPS, vats, fountain: new V3(0, height(0, PLAZA.z) + 3, PLAZA.z), lod, lods };
   return group;
 }

@@ -1,7 +1,7 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
 import { U, SUN, LITE, shedTextures, texLimit } from './shared.js';
-import { Options, loadOptions, TEX, texName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
+import { Options, loadOptions, TEX, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
 import { makeGround, makeRocks, makePebbles, makeWater } from './terrain.js';
@@ -74,7 +74,7 @@ async function build() {
   scene.environment = pm.fromScene(es, 0.02, 0.1, 1000).texture; scene.environmentIntensity = 0.5;
   await say('땅과 강을 빚는 중'); pebbles = makePebbles(); const ground = makeGround(); paving = ground.userData.paving; scene.add(ground, paving, makeRocks(), pebbles);
   await say('나무를 심는 중'); trees = makeTrees(); scene.add(trees);
-  await say('마을을 짓는 중'); village = makeVillage(); vats = makeVats(village.userData.vats); scene.add(village, vats);
+  await say('마을을 짓는 중'); village = makeVillage(houseName(opt)); vats = makeVats(village.userData.vats); scene.add(village, vats);
   meadow = makeMeadow(); scene.add(meadow); await body; hero = new Hero(scene); if (!new URLSearchParams(location.search).has('compare')) wakeAt(campNear(0, -37)); // 다리 건너 초원의 야영지에서 시작합니다. 뒤로 마을 쪽 길과 탑이 보입니다
   for (let left = 1, all = 0; left > 0;) { left = meadow.lod(hero.pos, 12); all = max(all, left); await say(`초원에 풀을 심는 중 ${Math.round((1 - left / (all || 1)) * 100)}%`); }
   await say('용사를 깨우는 중'); folk = makeFolk(scene); shedTextures(scene, renderer); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
@@ -95,7 +95,7 @@ async function build() {
 // 시작 화면은 바로 띄우고, 게임 시작을 누르면 그때 고른 설정(사람 텍스처 등)으로 불러옵니다
 function start() {
   if (!game.title || game.loading) return; game.loading = true; sound.wake(); options.close();
-  texLimit.max = TEX[texName(opt)]; options.texNow = texName(opt); $('load').classList.replace('ready', 'busy'); window.__stage?.('불러오기 시작');
+  texLimit.max = TEX[texName(opt)]; options.texNow = texName(opt); options.houseNow = houseName(opt); $('load').classList.replace('ready', 'busy'); window.__stage?.('불러오기 시작');
   build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });
 }
 // 시작 메뉴에서 게임 시작을 누르면 그때부터 장면이 움직입니다 (마을 사람이 부르는 첫 장면도 이때 시작)
@@ -357,7 +357,7 @@ const near = { at: null, tris: [] }, seg = new THREE.Ray(), hitP = new THREE.Vec
 function gatherTris(c, R) {
   near.at = c.clone(); near.tris = []; const inv = new THREE.Matrix4(), lc = new THREE.Vector3(), s = new THREE.Sphere(), v = [0, 1, 2].map(() => new THREE.Vector3()); village.updateMatrixWorld();
   village.traverse(o => {
-    const g = o.geometry; if (!o.isMesh || !g?.attributes.position?.array.length) return; g.boundingSphere ?? g.computeBoundingSphere(); s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (s.center.distanceTo(c) > s.radius + R) return;
+    const g = o.geometry; if (!o.isMesh || o.userData.twin || !g?.attributes.position?.array.length) return; g.boundingSphere ?? g.computeBoundingSphere(); s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); if (s.center.distanceTo(c) > s.radius + R) return;
     inv.copy(o.matrixWorld).invert(); lc.copy(c).applyMatrix4(inv); const P = g.attributes.position.array, I = g.index?.array, n = I ? I.length : P.length / 3, cull = o.material.side === THREE.FrontSide;
     for (let i = 0; i < n; i += 3) {
       const a = (I ? I[i] : i) * 3, b = (I ? I[i + 1] : i + 1) * 3, d = (I ? I[i + 2] : i + 2) * 3;
@@ -600,7 +600,7 @@ function frame(real) {
   dropT -= dt; if (dropT <= 0) { dropT = 0.05; const f = village.userData.fountain; if (hypot(f.x - focus.x, f.z - focus.z) < 32) spray(parts); }
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 
     const w = village.userData.wheel.position, wy = w.y - 1.45; if (hypot(w.x - focus.x, w.z - focus.z) < 60) for (let i = 0; i < 4; i++) { const a = Math.random() * PI, r = 2.1; parts.emit(w.x + (Math.random() - 0.5) * 1.1, w.y + sin(a) * r, w.z + cos(a) * r, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.8, size: 0.03 + 0.03 * Math.random(), life: 1.4, vz: -cos(a) * 0.4, g: 9.8, drag: 0.2, wet: wy }); } } // 물레방아: 올라간 물받이에서 물방울이 떨어집니다(연기처럼 보이는 김은 쓰지 않음)
-  updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
+  updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); village.userData.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
   // 그림자 지도는 shadowEvery 장에 한 번 새로 그립니다(1초에 30장 이하로 그릴 때는 2장 간격도 매번으로). 반사를 그릴 때는 새로 그리지 않습니다
   game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
 }

@@ -96,7 +96,8 @@ export function standSpot(o, from, turn) {
 export function gatherWalls(village, looks, R = 5) {
   const out = looks.map(() => []), v = [0, 1, 2].map(() => new THREE.Vector3()); village.updateMatrixWorld(true);
   village.traverse(m => {
-    if (!m.isMesh || !m.visible) return; const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count, M = m.matrixWorld; if (!P) return;
+    // 먼 집의 거친 조각(twin)은 빼고, 거리 때문에 숨은 원래 조각(lod)은 넣습니다
+    if (!m.isMesh || (!m.visible && !m.userData.lod) || m.userData.twin) return; const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count, M = m.matrixWorld; if (!P) return;
     for (let i = 0; i < n; i += 3) { v[0].fromBufferAttribute(P, I ? I.getX(i) : i).applyMatrix4(M); for (let k = 0; k < looks.length; k++) { const o = looks[k]; if (abs(v[0].x - o.x) > R || abs(v[0].z - o.z) > R) continue; v[1].fromBufferAttribute(P, I ? I.getX(i + 1) : i + 1).applyMatrix4(M); v[2].fromBufferAttribute(P, I ? I.getX(i + 2) : i + 2).applyMatrix4(M); if (max(v[0].y, v[1].y, v[2].y) < o.y + 0.5 || min(v[0].y, v[1].y, v[2].y) > o.y + 2.6) continue; for (const q of v) out[k].push(q.x, q.y, q.z); } }
   });
   looks.forEach((o, k) => { o.walls = new Float32Array(out[k]); });
