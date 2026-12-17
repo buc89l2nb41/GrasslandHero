@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>초원의 용사</title>
+<link rel="preload" as="image" href="/title.webp" fetchpriority="high">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath d='M4 4h22v11q0 8-11 12Q4 23 4 15z' fill='%232450a6' stroke='%23e2b04a' stroke-width='2'/%3E%3Ccircle cx='15' cy='13' r='4' fill='%23e2b04a'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box;margin:0}
@@ -55,7 +56,9 @@ body:before,body:after{content:"";position:fixed;left:0;right:0;height:0;backgro
 .cinema:before,.cinema:after{height:8.5vh}.cinema :is(#top,#keys,#slots,#side,.touch){opacity:0;pointer-events:none}.cinema #demo{z-index:3;bottom:calc(8.5vh + 14px)}
 .compare .hud,.compare .touch{display:none!important}#compare{position:fixed;left:12px;right:12px;bottom:calc(22px + env(safe-area-inset-bottom));text-align:center}#compare p{display:table;margin:0 auto 12px;padding:9px 15px;border-radius:8px;background:#1b2818d9;font-size:16px;font-weight:600;word-break:keep-all}#compare button{margin:0 4px;padding:12px 15px;border-radius:8px;border:1px solid #fff7;background:#1b2818d9;color:#fffaf0;font-family:inherit;font-weight:600;font-size:15px;line-height:1;cursor:pointer}#compare button[aria-pressed=true]{background:#f2c14e;color:#2a1d08}
 #fade{position:fixed;inset:0;z-index:1;background:#0b0e0a;opacity:0;pointer-events:none;transition:opacity .7s}.dark #fade{opacity:1}#banner{z-index:2}
-#load{position:fixed;inset:0;z-index:9;display:grid;place-content:center;text-align:center;background:linear-gradient(#5e9fc9,#cfe2d2 62%,#7fa552 62.2%,#567f3c);transition:opacity .9s}#load.gone{opacity:0;pointer-events:none}#load h2{font:700 clamp(38px,7vw,68px)/1.1 "Noto Serif KR",Batang,serif;text-shadow:0 2px 12px #24466088}#load p{margin-top:14px;font-size:16px;font-weight:600;text-shadow:0 1px 5px #24466099}
+#load{position:fixed;inset:0;z-index:9;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(max(8vh,34px) + env(safe-area-inset-top)) 20px calc(max(7vh,30px) + var(--safe-b));text-align:center;background:linear-gradient(#5e9fc9,#cfe2d2 62%,#7fa552 62.2%,#567f3c);transition:opacity .9s}#load.gone{opacity:0;pointer-events:none}
+#load:before{content:"";position:absolute;inset:0;z-index:-2;background:url(/title.webp) 40% 50%/cover;transform-origin:42% 45%;animation:drift 26s ease-out both}#load:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#0d1c2b80,#0d1c2b1a 34%,#0000 55%,#0000 72%,#0c120a99)}@keyframes drift{from{transform:scale(1.08)}to{transform:none}}@media (prefers-reduced-motion:reduce){#load:before{animation:none}}@media (orientation:portrait){#load:before{background-position:25% 50%;transform-origin:30% 45%}}
+#load h2{font:700 clamp(40px,7vw,72px)/1.1 "Noto Serif KR",Batang,serif;letter-spacing:.04em;text-shadow:0 2px 3px #0d1a2699,0 4px 24px #0d1a26aa}#load p{padding:8px 18px;border-radius:18px;background:#14161bb3;font-size:15px;font-weight:600}
 </style>
 </head>
 <body>
