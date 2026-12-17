@@ -310,21 +310,32 @@ function goalNow() {
   return prey ? { text: '몬스터 잡기', x: prey.pos.x, z: prey.pos.z } : null;
 }
 // ---------- 마을이 처음 보이는 순간 ----------
-// 강가에 이르면 카메라가 다리를 건너 마을을 한 바퀴 훑고 강 위로 돌아옵니다. 다 보고 나면 '넘어가기'가 나옵니다
-// [초, 카메라 자리, 보는 곳]
-const TOUR = [
-  [0, [7.5, 4.6, 27], [1.5, 2.6, -14]],
-  [2.6, [1.5, 6.2, 8], [0, 3.6, -30]],
-  [5, [0, 6.6, -14], [-3, 3.4, -42]],
-  [7.2, [1.5, 6.4, -26], [-13, 3.2, -42]],
-  [9.4, [2, 6.8, -32], [1, 5.5, -58]],
-  [12.3, [0.5, 8, -31], [18, 3.5, -42]],
-  [14.9, [0, 12.5, -17], [12, 3, -38]],
-  [18, [9, 17, 13], [0, 2.5, -34]],
-], TOUR_END = TOUR.at(-1)[0];
-function tourAt(t, k, out) { // 정한 자리들을 멈칫거림 없이 잇는 곡선
-  const n = TOUR.length; let i = 0; while (i < n - 2 && t > TOUR[i + 1][0]) i++; const [a, b] = [TOUR[i], TOUR[i + 1]], h = b[0] - a[0], u = clamp((t - a[0]) / h), slope = (j, c) => (j === 0 || j === n - 1 ? 0 : (TOUR[j + 1][k][c] - TOUR[j - 1][k][c]) / (TOUR[j + 1][0] - TOUR[j - 1][0]));
-  const u2 = u * u, u3 = u2 * u; return out.set(...[0, 1, 2].map(c => (2 * u3 - 3 * u2 + 1) * a[k][c] + (u3 - 2 * u2 + u) * h * slope(i, c) + (3 * u2 - 2 * u3) * b[k][c] + (u3 - u2) * h * slope(i + 1, c)));
+// 강가에 이르면 짧은 장면 여럿으로 끊어 강, 다리, 마을 사람들, 마을 전경을 보여 줍니다
+// 한 장면 안에서는 카메라가 아주 조금만 밀리고, 장면 사이는 끊어서 바꿉니다. 3초가 지나면 '넘어가기'가 나오고, 끝나거나 넘기면 어두워진 사이에 용사에게 돌아옵니다
+// d: 길이(초), e: 카메라 처음·끝 자리, l: 보는 곳 처음·끝, fov: 화각
+const SHOTS = [
+  { d: 3.6, e: [[20, 2.0, 5], [17, 1.9, 3.2]], l: [[-4, 1.0, -7], [-5, 1.2, -8]], fov: 44 }, // 강: 물가 낮은 자리에서 물줄기와 다리
+  { d: 3.0, e: [[0.3, 3.7, 3.5], [0.3, 3.8, -2]], l: [[0, 3.4, -36], [0, 3.5, -38]], fov: 44 }, // 다리 위에서 마을 입구로
+  { d: 2.8, who: '어부' }, // 그물 깁는 어부
+  { d: 2.8, who: '염색집 주인' },
+  { d: 2.8, who: '대장장이' },
+  { d: 3.8, e: [[10, 9, 14], [9, 11, 12]], l: [[0, 3, -30], [0, 3, -32]], fov: 46 }, // 강 건너에서 본 마을 전경
+], SHOTS_END = SHOTS.reduce((s, c) => s + c.d, 0);
+// 마을 사람 장면: 그 사람 앞쪽 둘레에서 집이나 다른 사람에 가리지 않는 자리를 골라, 옆으로 조금 돌며 다가갑니다
+function folkShot(name, d) {
+  const f = folk.looks.find(o => o.name === name), at = new THREE.Vector3(f.x, f.y + 1.3, f.z), pt = (a, k) => new THREE.Vector3(f.x + sin(a) * k, 0, f.z + cos(a) * k); let best = null, q = 1e9;
+  for (const o of [0.35, -0.35, 0.7, -0.7, 0, 1.05, -1.05]) for (const r of [4.3, 3.5]) {
+    const A = f.yaw + o, ends = [pt(A, r), pt(A + 0.14 * (o < 0 ? -1 : 1), r - 0.35)]; let c = abs(o) * 0.8 + (4.3 - r);
+    for (const p of ends) { p.y = max(f.y + 1.75, floorY(p.x, p.z) + 1.2); const v = p.clone().sub(at), l = v.length(); ray.set(at, v.normalize()); ray.near = 0.3; ray.far = l + 0.6; if (ray.intersectObject(village, true).length) c += 10; for (const g of folk.looks) if (g !== f && hypot(g.x - p.x, g.z - p.z) < 1.2) c += 10; }
+    if (c < q) { q = c; best = { d, e: ends.map(p => p.toArray()), l: [[f.x, f.y + 1.2, f.z], [f.x, f.y + 1.25, f.z]], fov: 38 }; }
+  }
+  return best;
+}
+let shots = null;
+function shotAt(t) {
+  shots ??= SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s);
+  let i = 0; while (i < shots.length - 1 && t >= shots[i].d) t -= shots[i++].d; const s = shots[i], u = clamp(t / s.d);
+  cam.shot.eye.set(...s.e[0]).lerp(new THREE.Vector3(...s.e[1]), u); cam.shot.look.set(...s.l[0]).lerp(new THREE.Vector3(...s.l[1]), u); cam.shot.fov = camera.aspect < 0.8 ? s.fov + 18 : s.fov; return i;
 }
 // ---------- 첫 장면 ----------
 // 모닥불 앞에서 졸던 용사를 노인이 부르고, 일어나면 장면이 바뀌어 노인과 마주 선 채 이야기가 시작됩니다
@@ -348,17 +359,18 @@ function cutToTalk() {
 function updateScene(dt) {
   if (game.scene?.intro) { stepIntro(game.scene, dt); return; }
   if (!game.seenTown && !game.scene && !game.demo && !game.talk && hero.state === 'idle' && !hero.swim && !hero.air && hero.pos.z < 23 && hero.pos.z > 4 && abs(hero.pos.x) < 13 && !monsters.some(m => m.alive && m.state !== 'idle' && m.state !== 'spawn' && hypot(m.pos.x - hero.pos.x, m.pos.z - hero.pos.z) < 9)) {
-    game.seenTown = true; game.scene = { t: 0 }; cam.tour = true; cam.shot = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: camera.aspect < 0.8 ? 64 : 46 }; hero.goal = null; keys.clear(); document.body.classList.add('scene'); banner('강가 마을', '다리를 건너면 마을입니다', 5.2); sound.play('heal');
+    game.seenTown = true; game.scene = { t: 0 }; cam.tour = true; cam.shot = { eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 46 }; cam.tk = 1; hero.goal = null; keys.clear(); document.body.classList.add('scene'); banner('강가 마을', '다리를 건너면 마을입니다', 3.4); sound.play('heal');
   }
-  const S = game.scene; if (!S) return; S.t += dt; tourAt(min(S.t, TOUR_END), 1, cam.shot.eye); tourAt(min(S.t, TOUR_END), 2, cam.shot.look);
-  const rest = max(0, S.t - TOUR_END); cam.shot.eye.x += sin(rest * 0.22) * 1.6 * smooth(0, 3, rest); // 기다리는 동안 아주 느리게 흔들립니다
-  const ready = rest > 0.3 && !S.out; if (S.ready !== ready) { S.ready = ready; $('pass').classList.toggle('on', ready); }
-  if (S.out > 0 && (S.out -= dt) <= 0) { cam.tk = 0; document.body.classList.remove('dark'); endScene(); } // 도중에 그만두면 어두워진 사이에 돌아옵니다
+  const S = game.scene; if (!S) return; S.t += dt; shotAt(min(S.t, SHOTS_END)); cam.tk = 1;
+  if (S.t > SHOTS_END - 0.75 && !S.out) leaveScene(); // 마지막 장면이 끝나 갈 때 어두워지기 시작합니다
+  const ready = S.t > 3 && !S.out; if (S.ready !== ready) { S.ready = ready; $('pass').classList.toggle('on', ready); }
+  if (S.out > 0 && (S.out -= dt) <= 0) { cam.tk = 0; cam.tour = false; document.body.classList.remove('dark'); endScene(); } // 어두워진 사이에 용사에게 돌아옵니다
 }
+function leaveScene() { game.scene.out = 0.75; document.body.classList.add('dark'); }
 function endScene() { game.scene = null; bannerT = min(bannerT, 0.4); $('pass').classList.remove('on'); document.body.classList.remove('scene'); }
 // 훑어보는 동안의 키와 클릭은 흘려보내고, '넘어가기'가 나온 다음에만 받습니다. Esc는 언제든 그만둡니다
 function skipScene(code) {
-  const S = game.scene; if (!S) return false; if (S.intro) { if (code === 'Escape' || (S.ready && (!code || ['KeyE', 'Space', 'Enter', 'NumpadEnter'].includes(code)))) cutToTalk(); } else if (S.ready && (!code || ['KeyE', 'Space', 'Enter', 'NumpadEnter', 'Escape'].includes(code))) endScene(); else if (code === 'Escape' && !S.out) { S.out = 0.75; document.body.classList.add('dark'); } return true;
+  const S = game.scene; if (!S) return false; if (S.intro) { if (code === 'Escape' || (S.ready && (!code || ['KeyE', 'Space', 'Enter', 'NumpadEnter'].includes(code)))) cutToTalk(); } else if (!S.out && (code === 'Escape' || (S.ready && (!code || ['KeyE', 'Space', 'Enter', 'NumpadEnter'].includes(code))))) leaveScene(); return true;
 }
 // 마주 설 자리로 걸어간 다음 그 사람을 봅니다
 function stepTalk(dt) {
@@ -500,7 +512,7 @@ function frame(real) {
     const A = ATTACKS[hero.combo]; trail.update(dt, hero.hilt, hero.tip, hero.state === 'attack' && hero.t > A.hit[0] - 0.07 && hero.t < A.hit[1] + 0.04, hero.combo === 2, hero.J.armR.getWorldPosition(new THREE.Vector3()));
   }
   U.uHero.value.set(hero.pos.x, hero.pos.y + hero.hop, hero.pos.z); const fxT = held ? real * 0.35 : dt; rings.update(fxT); if (!game.freeze) magic.update(dt, fxT); parts.update(fxT); flyers(game.time); folk.update(game.time, hero.pos, game.winT > 0, camera.position);
-  if (game.scene && !game.scene.intro && cam.tk > 0.5) { const e = cam.shot.eye, l = cam.shot.look, d = hypot(l.x - e.x, l.z - e.z) || 1; focus.x = e.x + (l.x - e.x) / d * 22; focus.z = e.z + (l.z - e.z) / d * 22; focus.y = 1.2; } else { focus.x = hero.pos.x; focus.y = hero.pos.y; focus.z = hero.pos.z; }
+  if (game.scene && !game.scene.intro && cam.tk > 0.5) { const e = cam.shot.eye, l = cam.shot.look, d = hypot(l.x - e.x, l.z - e.z) || 1, k = min(d, 22) / d; focus.x = e.x + (l.x - e.x) * k; focus.z = e.z + (l.z - e.z) * k; focus.y = 1.2; } else { focus.x = hero.pos.x; focus.y = hero.pos.y; focus.z = hero.pos.z; }
   village.userData.wheel.rotation.x = game.time * 0.55; village.userData.flag(game.time);
   dropT -= dt; if (dropT <= 0) { dropT = 0.05; const f = village.userData.fountain; if (hypot(f.x - focus.x, f.z - focus.z) < 32) spray(parts); }
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 

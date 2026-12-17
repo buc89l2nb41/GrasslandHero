@@ -64,6 +64,7 @@ export class Monster {
     const b = kind === 'shroom' ? shroomBody() : slimeBody(this.K.color, kind === 'king'); Object.assign(this, { body: b.g, flash: b.flash, cap: b.cap, feet: b.feet, arms: b.arms });
     this.size = kind === 'king' ? 1.4 : kind === 'shroom' ? 1.05 : 0.47; this.root = new THREE.Group(); this.root.add(this.body); scene.add(this.root);
     this.pos = new THREE.Vector3(x, floorY(x, z), z); this.home = { x, z }; this.kv = { x: 0, z: 0 }; this.yaw = Math.random() * TAU; this.state = 'spawn'; this.t = 0; this.clock = Math.random() * 9; this.y = 0; this.sq = 1; this.sqv = 0; this.hitT = 0; this.cool = 0; this.emis = this.flash.map(m => [m.emissive.clone(), m.emissiveIntensity]);
+    this.root.position.copy(this.pos); this.body.scale.setScalar(0.001); // 이야기나 장면 중에 생겨 아직 움직이지 않았을 때도 제자리에 작게 숨어 있습니다(전에는 다리 밑 원점에 보였습니다)
   }
   get alive() { return this.state !== 'fly' && this.state !== 'dying'; }
   set(s) { this.state = s; this.t = 0; }
