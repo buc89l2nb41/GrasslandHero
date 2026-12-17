@@ -180,7 +180,7 @@ const FX = { swing: [0.9, 80], heavy: [0.95, 60], hit: [0.9, 70], smash: [1, 50]
 // 앞에 빈 곳이 길고 꼬리가 긴 소리: 앞을 건너뛰고 이 길이(초)만 내고 끝을 줄여 끊습니다. 풀 발소리는 원본이 작아 위에서 크게 키웁니다
 const TRIM = { step_grass: 0.26 };
 const JINGLE = { item: 0.8, quest: 0.85, victory: 0.9 };
-const MP3_ONLY = new Set(['anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'ui_open', 'ui_close', 'accept', 'notice', 'step_stone', 'step_wood', 'step_grass', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain', 'fire_soft']); // ogg로 바꿔 두지 않은 소리
+const MP3_ONLY = new Set(['hit', 'smash', 'anvil', 'hmm_man', 'hmm_woman', 'hmm_elder', 'talk', 'heal', 'ui_move', 'ui_ok', 'ui_open', 'ui_close', 'accept', 'notice', 'step_stone', 'step_wood', 'step_grass', 'saw', 'chisel', 'sweep', 'hoe', 'stir', 'mill', 'fountain', 'fire_soft']); // ogg로 바꿔 두지 않은 소리
 // 마을 사람이 일하는 소리: [크기, 끊는 길이(초, 없으면 끝까지)]. 톱질은 한 번 밀고 당기는 사이에 끊습니다
 const WORK = { anvil: [0.9], saw: [0.8, 0.55], chisel: [0.9], sweep: [0.6], hoe: [1.1], stir: [4] };
 // 메뉴 소리: [파일, 빠르기, 크기, 파일이 없을 때의 합성음 [시작 Hz, 끝 Hz, 길이, 크기]]
