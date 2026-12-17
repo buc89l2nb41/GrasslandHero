@@ -1,6 +1,7 @@
 // 모든 재질이 같이 쓰는 값: 노이즈 그림, 시간, 해, 초원 색, 구름 그림자, 안개
 import * as THREE from 'three';
 import { rng } from './world.js';
+import { loadOptions, TEX as TEX_SIZE } from './options.js';
 import { DETAIL, TEX } from './textures.js';
 
 // 휴대폰·태블릿: 오래 켜 두면 뜨거워져 느려지므로 그리는 양을 줄입니다
@@ -12,10 +13,12 @@ export const forget = function () { this.array = new this.array.constructor(0); 
 export function shed(g, skip = []) { if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox(); for (const k in g.attributes) if (!skip.includes(k)) g.attributes[k].onUpload(forget); g.index?.onUpload(forget); return g; }
 // 압축 텍스처(사람·용사 모델)도 올린 뒤에는 원본 조각을 버립니다
 // 이미 올라간 것(색을 읽으려고 먼저 그린 것)은 바로 버리고, 아직이면 올린 뒤에 버립니다
-// 휴대폰 화면에서 사람은 작게 보이므로, 그래픽 카드에 올리기 전에 압축 텍스처의 가장 큰 단계를 버려 메모리를 4분의 1로 줄입니다
+// 그래픽 카드에 올리기 전에 압축 텍스처의 큰 단계를 버립니다. 한 단계마다 메모리가 4분의 1로 줄어듭니다
+// 설정의 '사람 텍스처'를 따르고, 자동이면 사람이 작게 보이는 휴대폰만 1024로 줄입니다
+const texOpt = loadOptions().tex, TEX_MAX = TEX_SIZE[texOpt] ?? (LITE ? TEX_SIZE.mid : TEX_SIZE.high);
 export function shrink(t) {
-  const M = t?.mipmaps; if (!LITE || !t.isCompressedTexture || !(M?.length > 1) || M[0].width <= 1024 || !M[1].data?.length) return;
-  M.shift(); t.image = { width: M[0].width, height: M[0].height };
+  const M = t?.mipmaps; if (!t.isCompressedTexture) return;
+  while (M?.length > 1 && M[0].width > TEX_MAX && M[1].data?.length) { M.shift(); t.image = { width: M[0].width, height: M[0].height }; }
 }
 export const shrinkAll = root => root.traverse(o => { for (const m of [].concat(o.material ?? [])) for (const t of Object.values(m)) if (t?.isCompressedTexture) shrink(t); });
 export function shedTextures(root, renderer) {
