@@ -11,7 +11,7 @@ import { makeVillage } from './village.js';
 import { SEATS } from './camp.js';
 import { Hero, ATTACKS, gait } from './hero.js';
 import { loadFolk, makeFolk, turnOf } from './folk.js';
-import { buildUI, updateMap, updateGoal, showGot, updateGot, Dialog, saySoft, updateSoft } from './ui.js';
+import { buildUI, updateMap, updateGoal, showGot, updateGot, Dialog, saySoft, updateSoft, showHearts } from './ui.js';
 import { Loot, DyeShop, ITEMS } from './dye.js';
 import { Bag } from './bag.js';
 import { findRoute } from './route.js';
@@ -74,7 +74,7 @@ async function build() {
   for (let left = 1, all = 0; left > 0;) { left = meadow.lod(hero.pos, 12); all = max(all, left); await say(`초원에 풀을 심는 중 ${Math.round((1 - left / (all || 1)) * 100)}%`); }
   await say('용사를 깨우는 중'); folk = makeFolk(scene); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
   chief = folk.looks.find(o => o.name === '촌장'); dyer = folk.looks.find(o => o.job === 'stir');
-  parts = new Particles(scene); loot = new Loot(scene, { parts, pick: (k, d) => { sound.play(k === 'king' ? 'win' : 'heal'); const I = ITEMS[k], c = new THREE.Color(I.color); showGot(I.name, '#' + c.getHexString(), k === 'king' ? 0 : loot.n[k]); parts.burst(d.x, d.y, d.z, 10, { size: 0.05, col: [c.r * 2, c.g * 2, c.b * 2], speed: 2, up: 1, life: 0.5, drag: 2 }); if (k === 'king') banner('왕방울을 얻었습니다', '염색집 주인에게 가져다주세요'); } });
+  parts = new Particles(scene); loot = new Loot(scene, { parts, pick: (k, d) => { sound.play(k === 'king' ? 'win' : 'heal'); const I = ITEMS[k], c = new THREE.Color(I.color); showGot(I.name, k, k === 'king' ? 0 : loot.n[k]); parts.burst(d.x, d.y, d.z, 10, { size: 0.05, col: [c.r * 2, c.g * 2, c.b * 2], speed: 2, up: 1, life: 0.5, drag: 2 }); if (k === 'king') banner('왕방울을 얻었습니다', '염색집 주인에게 가져다주세요'); } });
   shop = new DyeShop(loot, { wear: (p, d) => (p === 'cape' ? hero.cape.paint(d.cape) : dyeTunic(d.tunic)), frame: dyeShot, done: (p, d) => { const c = new THREE.Color(d.cape); sound.play('wade'); sound.play('heal'); parts.burst(hero.pos.x, hero.pos.y + 1.1, hero.pos.z, 34, { kind: 2, size: 0.06, col: [c.r * 1.5, c.g * 1.5, c.b * 1.5], speed: 2.6, up: 1.6, g: 8, life: 0.8 }); } });
   dyer.script = c => shop.script(c.done && !c.king); quests = new Quests({ looks: folk.looks, old, chief, dyer, escort, loot, shop, game, reward }); folk.on = workFx; trail = new Trail(scene); rings = new Rings(scene, parts); pollen = makePollen(scene); flyers = makeFlyers(scene); const flames = makeFlames(scene, village.userData.lamps, parts); magic = new Magic(scene, camera, { parts, rings, flare, monsters, flames, strike: strikeMagic, shake: impact, play: k => sound.play(k) }); await magic.load(renderer);
   const lilies = makeWaterPlants(); scene.add(lilies);
@@ -269,7 +269,7 @@ function reward(k, from) {
   const h = hero; sound.play('win'); parts.burst(h.pos.x, h.pos.y + 1.2, h.pos.z, 26, { size: 0.07, col: [2.2, 1.6, 0.6], speed: 2.4, up: 1.6, life: 0.9, drag: 2 });
   if (k === 'heart') { h.maxHp += 2; h.hp = h.maxHp; hud(); banner('하트가 한 칸 늘었습니다', from); $('hp').animate?.([{ transform: 'scale(1.18)' }, { transform: 'none' }], 600); }
   else if (k === 'sword') banner('검이 더 강해졌습니다', from);
-  else { loot.n[k] += 2; const c = new THREE.Color(ITEMS[k].color); showGot(ITEMS[k].name, '#' + c.getHexString(), loot.n[k]); banner(`${ITEMS[k].name} 2개를 받았습니다`, from); }
+  else { loot.n[k] += 2; showGot(ITEMS[k].name, k, loot.n[k]); banner(`${ITEMS[k].name} 2개를 받았습니다`, from); }
 }
 function openBag() { if (!game.ready || game.demo || game.freeze || game.talk || game.scene || hero.state === 'down') return; keys.clear(); pad = null; nub.style.transform = ''; game.buffer = 0; game.want = null; bag.open(); }
 function talkNear() {
@@ -521,7 +521,7 @@ $('view').addEventListener('webglcontextlost', () => { game.pause = true; const 
 
 // ---------- 화면 글자 ----------
 function hud() {
-  $('hp').innerHTML = Array.from({ length: hero.maxHp / 2 }, (_, i) => { const v = clamp(hero.hp - i * 2, 0, 2); return `<svg viewBox="0 0 24 22"><path class="bg" d="M12 21 2.6 11.6A5.9 5.9 0 0 1 12 4.5a5.9 5.9 0 0 1 9.4 7.1z"/><path class="fg" style="clip-path:inset(0 ${100 - v * 50}% 0 0)" d="M12 21 2.6 11.6A5.9 5.9 0 0 1 12 4.5a5.9 5.9 0 0 1 9.4 7.1z"/></svg>`; }).join('');
+  showHearts(hero.hp, hero.maxHp);
   $('quest').innerHTML = game.done ? '평화' : game.king ? '왕슬라임' : `${min(game.kills, GOAL)}<small> / ${GOAL}</small>`; $('count').setAttribute('aria-label', game.done ? '마을을 지켜냈습니다' : game.king ? '왕슬라임을 물리치세요' : `초원의 몬스터 ${GOAL}마리 가운데 ${min(game.kills, GOAL)}마리`);
 }
 const ask = new THREE.Vector3(), spells = [...document.querySelectorAll('[data-cool]')];

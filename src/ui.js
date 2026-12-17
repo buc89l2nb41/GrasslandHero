@@ -5,15 +5,9 @@ import { findRoute } from './route.js';
 const $ = id => document.getElementById(id), make = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 
 // ---------- 그림 ----------
-export const ICON = {
-  fire: '<svg viewBox="0 0 40 40"><path fill="#b8401c" d="M21 3c2 6 11 10 11 20 0 8-5 14-12 14S8 31 8 24c0-5 3-8 5-11 0 3 1 5 3 6 0-6 1-11 5-16z"/><path fill="#ee8a2c" d="M21 13c1 5 7 7 7 14 0 5-3 9-8 9s-8-4-8-8c0-3 1-5 3-7 0 2 1 4 3 4 0-5 0-8 3-12z"/><path fill="#ffdc84" d="M21 23c0 3 3 4 3 7s-2 5-4 5-5-2-5-5 2-3 3-4c0 1 1 2 2 1s0-2 1-4z"/></svg>',
-  bolt: '<svg viewBox="0 0 40 40"><path fill="#3f72c4" d="M25 2 9 22l8 1-6 15 20-22-9-1 9-13z"/><path fill="#b9dcff" d="M23 6 13 20l8 1-5 11 11-14-9-1 7-11z"/></svg>',
-  sword: '<svg viewBox="0 0 40 40"><path fill="#d9dde0" d="m35 4-3 10-15 15-5-5L27 8z"/><path fill="#98a2aa" d="m35 4-20 23 2 2 15-15z"/><path fill="#d6a544" d="m8 21 12 12-3 2L6 24z"/><path fill="#7a4e2f" d="m10 28 3 3-6 6-3-3z"/></svg>',
-  shield: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" fill="#d0a24a"/><circle cx="20" cy="20" r="13" fill="#3a62a8"/><path fill="#e8bd5c" d="m20 10 2 5 5-3-2 6 6 2-6 2 2 6-5-3-2 5-2-5-5 3 2-6-6-2 6-2-2-6 5 3z"/></svg>',
-  bag: '<svg viewBox="0 0 40 40"><path fill="none" stroke="#8a5a34" stroke-width="3" d="M14 13c0-9 12-9 12 0"/><path fill="#8a5a34" d="M8 14h24l3 17q0 4-4 4H9q-4 0-4-4z"/><path fill="#a8703f" d="M7 13h26l1 9q-14 8-28 0z"/><path fill="#d6a544" d="M17 22h6v7h-6z"/><path fill="#5a3a20" d="M19 25h2v3h-2z"/></svg>',
-  roll: '<svg viewBox="0 0 40 40"><path fill="none" stroke="#ece2cb" stroke-width="4" stroke-linecap="round" d="M9 25a12 12 0 1 1 8 7"/><path fill="#ece2cb" d="m20 25-1 13-10-7z"/></svg>',
-  foe: '<svg viewBox="0 0 30 24"><path fill="#69b98d" d="M3 18C3 9 8 2 15 2s12 7 12 16c0 4-5 5-12 5S3 22 3 18z"/><path fill="#cdeedb" d="M9 8c1-2 3-3 5-3 0 2-3 3-4 6-2 0-2-1-1-3z"/><path fill="#1c2b22" d="M10 13h2v5h-2zm8 0h2v5h-2z"/></svg>',
-};
+// 게임 안의 모형을 같은 빛으로 찍은 그림입니다 (tools/icons.js로 굽습니다). 구르기만 단순한 기호를 씁니다
+const ROLL = '<svg viewBox="0 0 40 40"><path fill="none" stroke="#ece2cb" stroke-width="4" stroke-linecap="round" d="M9 25a12 12 0 1 1 8 7"/><path fill="#ece2cb" d="m20 25-1 13-10-7z"/></svg>';
+export const icon = k => k === 'roll' ? ROLL : `<img class="ic" src="${import.meta.env.BASE_URL}icons/${k}.webp" width="160" height="160" alt="" draggable="false" decoding="sync">`;
 // 대화창 양 끝: 안으로 파인 모서리, 가운데 태양, 위아래로 말리는 물결
 const END = `<svg viewBox="0 0 46 140" preserveAspectRatio="none"><path class="ink" d="M46 1H25c0 10-7 15-17 16v106c10 1 17 6 17 16h21z"/><path class="line" d="M46 1.5H25c0 10-7 15-17 15.5v106c10 .5 17 5.5 17 15.500h21"/><g class="orn"><path d="M8 57c9-1 17-7 17-16 0-6-5-10-10-9-4 1-6 6-3 8 3 2 6-1 5-3"/><path d="M8 83c9 1 17 7 17 16 0 6-5 10-10 9-4-1-6-6-3-8 3-2 6 1 5 3"/><path d="M25 41c2-6 6-9 12-10M25 99c2 6 6 9 12 10"/></g><path class="sun" d="m8 59 2 6 5-4-2 6 7 3-7 3 2 6-5-4-2 6-2-6-5 4 2-6-3-3 3-3-2-6 5 4z"/></svg>`;
 
@@ -43,7 +37,7 @@ function drawMap() {
 let mapEl, pin, king, mate, ring, way, wayT = 0, wayAt = '';
 export function buildUI() {
   mapEl = drawMap(); mapEl.style.width = mapEl.style.height = `${SIZE * ZOOM}px`; const m = $('map'); m.append(mapEl); king = make('i', 'king'); mate = make('i', 'mate'); pin = make('i', 'pin', '<svg viewBox="0 0 20 24"><path d="m10 1 8 21-8-5-8 5z"/></svg>'); ring = make('i', 'ring', '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="10.5"/><circle cx="15" cy="15" r="10.5"/></svg>'); way = make('div', 'way', `<svg width="100%" height="100%"><path/><path/></svg>`); m.append(way, king, mate, ring, pin);
-  document.querySelectorAll('[data-icon]').forEach(e => { e.insertAdjacentHTML('afterbegin', ICON[e.dataset.icon]); });
+  document.querySelectorAll('[data-icon]').forEach(e => { e.insertAdjacentHTML('afterbegin', icon(e.dataset.icon)); });
 }
 // 표시는 모두 실제 자리에만 둡니다. 지도 밖으로 나가면 종이 가장자리에서 잘려 보이지 않습니다
 const put = (e, dx, dz, show) => { e.style.opacity = show ? 1 : 0; e.style.transform = `translate(${dx * ZOOM}px,${dz * ZOOM}px)`; };
@@ -63,8 +57,10 @@ export function updateGoal(dt, p, goal) {
   if (i > 0) { const a = pts[i - 1], b = pts[i]; let lo = 0, hi = 1; for (let n = 0; n < 12; n++) { const m = (lo + hi) / 2; if (away([a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m]) < RING) lo = m; else hi = m; } d = 'M' + [[a[0] + (b[0] - a[0]) * hi, a[1] + (b[1] - a[1]) * hi], ...pts.slice(i)].map(v => (v[0] + R).toFixed(1) + ' ' + (v[1] + R).toFixed(1)).join('L'); }
   for (const o of way.querySelectorAll('path')) o.setAttribute('d', d);
 }
+// 체력: 빈 하트 위에 붉은 하트를 반 칸 단위로 잘라 올립니다
+export function showHearts(hp, most) { const e = $('hp'), n = most / 2; if (e.children.length !== n) e.innerHTML = `<i>${icon('heart0')}${icon('heart')}</i>`.repeat(n); [...e.children].forEach((h, i) => { h.lastChild.style.clipPath = `inset(0 ${100 - clamp(hp - i * 2, 0, 2) * 50}% 0 0)`; }); }
 // 얻은 물건을 잠깐 알려 줍니다
-let gotT = 0; export function showGot(name, color, n) { const e = $('got'); e.innerHTML = ''; const i = make('i'); i.style.background = color; e.append(i, name); if (n) e.append(make('b', '', String(n))); e.classList.add('on'); gotT = 3.2; }
+let gotT = 0; export function showGot(name, k, n) { const e = $('got'); e.innerHTML = icon(k); e.append(name); if (n) e.append(make('b', '', String(n))); e.classList.add('on'); gotT = 3.2; }
 export const updateGot = dt => { if (gotT > 0 && (gotT -= dt) <= 0) $('got').classList.remove('on'); };
 // 걸으면서 하는 말: 머리 위에 잠깐 뜹니다
 let bub, bubO = null, bubT = 0;
