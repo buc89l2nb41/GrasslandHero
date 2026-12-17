@@ -557,12 +557,14 @@ function updateSun() { // 그림자 칸에 맞춰 움직여 떨림을 막습니�
 }
 let smokeT = 0, dropT = 0;
 // 배경음: 왕슬라임 곁에서는 전투 곡, 마을 안과 마을을 처음 보여 주는 장면에서는 마을 곡, 밖에서는 초원 곡. 왕슬라임을 이긴 직후에는 축하 가락만 납니다
-// 강물, 물레방아, 분수 소리는 카메라가 가까울수록 커집니다. 모닥불 소리는 튀는 소리가 거슬려 뺐습니다(audio/campfire는 남겨 둠)
+// 강물, 물레방아, 분수, 모닥불 소리는 카메라가 가까울수록 커집니다. 모닥불은 탁탁 튀는 소리가 없는 fire_soft를 씁니다(예전 audio/campfire는 남겨 둠)
+let camps = null;
 const stepSnd = p => (onDock(p.x, p.z) ? 'step_wood' : onBridge(p.x, p.z) || paved(p.x, p.z) > 0.5 ? 'step_stone' : 'step'); // 나루터 널빤지, 돌다리와 돌길, 그 밖의 풀밭과 흙길
 function updateAudio(dt) {
   const h = hero.pos, c = camera.position, K = game.king, fight = K?.alive && hypot(K.pos.x - h.x, K.pos.z - h.z) < 45;
   if (game.ready) sound.music(fight ? 'boss' : game.winT > 0 ? null : (game.scene && !game.scene.intro) || inVillage(h.x, h.z, 2) ? 'village' : 'field'); sound.update(dt);
-  sound.ambient('river', smooth(30, 4, riverD(c.x, c.z)) * 0.8);
+  camps ??= village.userData.lamps.filter(l => l.fire >= 1); let f = 0; for (const l of camps) f = max(f, smooth(16, 2, hypot(l.x - c.x, l.z - c.z)));
+  sound.ambient('fire_soft', f); sound.ambient('river', smooth(30, 4, riverD(c.x, c.z)) * 0.8);
   const W = village.userData.wheel.position, F = village.userData.fountain; sound.ambient('mill', smooth(26, 5, hypot(W.x - c.x, W.z - c.z)) * 0.7); sound.ambient('fountain', smooth(16, 2, hypot(F.x - c.x, F.z - c.z)) * 0.8); // 물레방아와 분수는 가까이 가면 들립니다
 }
 function frame(real) {
