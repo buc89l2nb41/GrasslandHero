@@ -107,6 +107,9 @@ export const PATHS = M.roads.map(r => r.pts);
 for (const p of PATHS) for (let i = 1; i < p.length; i++) stamp(p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], 11, (c, d) => { if (d < gPath[c]) gPath[c] = d; });
 export function pathD(x, z) { return min(read(gPath, x, z), max(0, hypot(x - PLAZA.x, z - PLAZA.z) - PLAZA.r + 1.4)); }
 
+// 몬스터가 들어오지 못하는 마을: 강 가운데부터 마을 쪽 땅. gate를 주면 다리 전체와 초원 쪽 어귀까지 (gate는 몸집)
+export const inVillage = (x, z, gate = -1) => abs(x) < 52 && z > -76 && z < (gate >= 0 && abs(x - BRIDGE.x) < 4 + gate ? BRIDGE.z + BRIDGE.half + 1 + gate : riverZ(x));
+
 // 돌을 깐 정도: 마을 안의 길과 광장
 export const paved = (x, z) => { const t = town(x, z); return t < 0.01 ? 0 : t * smooth(4.1, 3.3, pathD(x, z)); };
 

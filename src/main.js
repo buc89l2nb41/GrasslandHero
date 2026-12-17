@@ -20,11 +20,11 @@ import { dyeTunic } from './herobody.js';
 import { Escort, POST, END } from './escort.js';
 import { linesFor, PITCH, standSpot, frameShot, gatherWalls } from './talk.js';
 import { loadHeroBody } from './herobody.js';
-import { Monster, spawnSpot } from './monsters.js';
+import { Monster, spawnSpot, kingSpot } from './monsters.js';
 import { Particles, Trail, Rings, makePollen, makeFlyers, makeFlames, sound } from './fx.js';
 import { Magic, SPELLS } from './magic.js';
 import { makePost } from './post.js';
-import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, town } from './world.js';
+import { floorY, height, move, damp, angDiff, clamp, lerp, smooth, hypot, sin, cos, abs, min, max, PI, HOUSES, waterY, canStand, onDock, heading, inVillage } from './world.js';
 import { addRing, updateRings, setWake } from './water.js';
 import { spray } from './fountain.js';
 
@@ -76,7 +76,7 @@ async function build() {
   chief = folk.looks.find(o => o.name === '촌장'); dyer = folk.looks.find(o => o.job === 'stir');
   parts = new Particles(scene); loot = new Loot(scene, { parts, pick: (k, d) => { sound.play(k === 'king' ? 'win' : 'heal'); const I = ITEMS[k], c = new THREE.Color(I.color); showGot(I.name, k, k === 'king' ? 0 : loot.n[k]); parts.burst(d.x, d.y, d.z, 10, { size: 0.05, col: [c.r * 2, c.g * 2, c.b * 2], speed: 2, up: 1, life: 0.5, drag: 2 }); if (k === 'king') banner('왕방울을 얻었습니다', '염색집 주인에게 가져다주세요'); } });
   shop = new DyeShop(loot, { wear: (p, d) => (p === 'cape' ? hero.cape.paint(d.cape) : dyeTunic(d.tunic)), frame: dyeShot, done: (p, d) => { const c = new THREE.Color(d.cape); sound.play('wade'); sound.play('heal'); parts.burst(hero.pos.x, hero.pos.y + 1.1, hero.pos.z, 34, { kind: 2, size: 0.06, col: [c.r * 1.5, c.g * 1.5, c.b * 1.5], speed: 2.6, up: 1.6, g: 8, life: 0.8 }); } });
-  dyer.script = c => shop.script(c.done && !c.king); quests = new Quests({ looks: folk.looks, old, chief, dyer, escort, loot, shop, game, reward }); folk.on = workFx; trail = new Trail(scene); rings = new Rings(scene, parts); pollen = makePollen(scene); flyers = makeFlyers(scene); const flames = makeFlames(scene, village.userData.lamps, parts); magic = new Magic(scene, camera, { parts, rings, flare, monsters, flames, strike: strikeMagic, shake: impact, play: k => sound.play(k) }); await magic.load(renderer);
+  dyer.script = c => shop.script(c.done && !c.king); quests = new Quests({ looks: folk.looks, old, chief, dyer, escort, loot, shop, game, reward, start: () => { hud(); banner(`몬스터 ${GOAL}마리 잡기`, '다리 건너 초원으로 나가세요'); } }); folk.on = workFx; trail = new Trail(scene); rings = new Rings(scene, parts); pollen = makePollen(scene); flyers = makeFlyers(scene); const flames = makeFlames(scene, village.userData.lamps, parts); magic = new Magic(scene, camera, { parts, rings, flare, monsters, flames, strike: strikeMagic, shake: impact, play: k => sound.play(k) }); await magic.load(renderer);
   const lilies = makeWaterPlants(); scene.add(lilies);
   water = makeWater(renderer, scene, [meadow, pollen, parts.o, lilies, pebbles, paving]); scene.add(water);
   for (const k of ['slime', 'berry', 'slime', 'shroom', 'berry', 'shroom', 'slime']) { let p; for (let i = 0; i < 20; i++) { p = spawnSpot(hero.pos, monsters); if (hypot(p[0] - hero.pos.x, p[1] - hero.pos.z) > 17) break; } monsters.push(new Monster(scene, k, ...p)); }
@@ -170,7 +170,7 @@ function strikeMagic(m, dmg, nx, nz, push, heavy) {
 // 쓰러뜨린 순간: 수를 세고, 몸은 날아갑니다. 터지는 것은 pop에서
 function kill(m) {
   if (m === game.king) { game.done = true; game.king = null; game.stop = 0.34; game.slow = 1.1; cam.shake = 0.6 * calm; cam.punch = 1.3 * calm; hero.hp = hero.maxHp; }
-  else if (!m.minion && !game.done) { game.kills++; if (game.kills === GOAL) game.kingDue = true; } // 왕은 바래다주는 중이나 마을 안에서는 나타나지 않고 기다립니다
+  else if (!m.minion && !game.done && game.metChief) { game.kills++; if (game.kills === GOAL) game.kingDue = true; } // 촌장의 부탁을 받은 뒤부터 셉니다. 왕은 바래다주는 중이나 마을, 강가에서는 나타나지 않고 기다립니다
   hud();
 }
 function pop(m) {
@@ -181,8 +181,8 @@ function pop(m) {
   if (m.kind === 'king') { impact(0, 0, { stop: 0.08, shake: 0.65, punch: 1.2, buzz: 120 }); rings.add(x, y, z, 8, [1.6, 1.4, 0.8], 0.8); sound.play('slam'); game.winT = 4.5; banner('마을에 평화가 돌아왔습니다', '왕슬라임을 물리쳤습니다'); sound.play('win'); }
 }
 function callKing() {
-  const k = new Monster(scene, 'king', 3, 27); let [x, z] = [hero.pos.x + sin(hero.yaw) * 10, hero.pos.z + cos(hero.yaw) * 10]; for (let i = 0; i < 24 && !(canStand(x, z) && canStand(x + 2, z) && canStand(x - 2, z)); i++) { const a = hero.yaw + i * 0.7, r = 7 + i * 0.3; x = hero.pos.x + sin(a) * r; z = hero.pos.z + cos(a) * r; } k.pos.set(x, floorY(x, z), z); k.home = { x, z }; k.cool = 1.6;
-  monsters.push(k); game.king = k; banner('왕슬라임이 나타났습니다', '붉게 떨면 곧 뛰어오릅니다. 구르거나 방패로 막으세요'); rings.add(x, k.pos.y, z, 6, [0.4, 0.6, 1.6], 0.9); cam.shake = 0.5 * calm; sound.play('slam'); puff(k.pos, 22, 4);
+  const at = kingSpot(hero.pos, hero.yaw); if (!at) return; const [x, z] = at, k = new Monster(scene, 'king', x, z); k.cool = 1.6; game.kingDue = false;
+  monsters.push(k); game.king = k; hud(); banner('왕슬라임이 나타났습니다', '붉게 떨면 곧 뛰어오릅니다. 구르거나 방패로 막으세요'); rings.add(x, k.pos.y, z, 6, [0.4, 0.6, 1.6], 0.9); cam.shake = 0.5 * calm; sound.play('slam'); puff(k.pos, 22, 4);
 }
 function hitHero(m, dmg, heavy) {
   if (game.talk || game.scene || hero.hp <= 0 || hero.inv > 0 || hero.state === 'roll' || hero.state === 'win') return;
@@ -203,7 +203,7 @@ function event(k, m) {
   if (k === 'trail') parts.emit(m.pos.x, m.pos.y + m.y + m.r * 0.8, m.pos.z, { kind: 1, col: [0.95, 0.95, 0.88], a: 0.38, size: 0.45, grow: 0.9, life: 0.35 });
   if (k === 'crack') { parts.burst(m.pos.x, m.pos.y + 1.2, m.pos.z, 8, { size: 0.2, col: [2.0, 1.8, 1.5], speed: 6, life: 0.4, drag: 2 }); sound.play('bounce'); cam.shake = max(cam.shake, 0.22 * calm); }
   if (k === 'notice') for (let i = -1; i < 2; i++) parts.emit(m.pos.x + cos(cam.yaw) * i * -0.13, m.pos.y + m.r * 2.5, m.pos.z + sin(cam.yaw) * i * 0.13, { kind: 5, size: 0.10, life: 0.32, col: [1.9, 1.2, 0.4], vx: cos(cam.yaw) * i * -1.5, vz: sin(cam.yaw) * i * 1.5, vy: 2.6, drag: 5 }); // 알아챈 순간: 머리 위로 짧은 획 셋
-  if (k === 'slam') { rings.add(m.pos.x, m.pos.y, m.pos.z, 4.4, [0.7, 0.9, 2], 0.55); puff(m.pos, 24, 4); sound.play('slam'); impact(0, 0, { shake: 0.55 * smooth(22, 5, hypot(hero.pos.x - m.pos.x, hero.pos.z - m.pos.z)), punch: 0.35 }); if (hypot(hero.pos.x - m.pos.x, hero.pos.z - m.pos.z) < 3.4) hitHero(m, m.K.dmg, true); if (monsters.filter(q => q.minion && q.alive).length < 3 && Math.random() < 0.5) { const a = Math.random() * 6.28, q = new Monster(scene, 'slime', m.pos.x + sin(a) * 2.4, m.pos.z + cos(a) * 2.4); q.minion = true; q.hp = 1; q.size *= 0.75; monsters.push(q); } }
+  if (k === 'slam') { rings.add(m.pos.x, m.pos.y, m.pos.z, 4.4, [0.7, 0.9, 2], 0.55); puff(m.pos, 24, 4); sound.play('slam'); impact(0, 0, { shake: 0.55 * smooth(22, 5, hypot(hero.pos.x - m.pos.x, hero.pos.z - m.pos.z)), punch: 0.35 }); if (hypot(hero.pos.x - m.pos.x, hero.pos.z - m.pos.z) < 3.4) hitHero(m, m.K.dmg, true); if (monsters.filter(q => q.minion && q.alive).length < 3 && Math.random() < 0.5) { const a = Math.random() * 6.28, x = m.pos.x + sin(a) * 2.4, z = m.pos.z + cos(a) * 2.4, ok = canStand(x, z) && !inVillage(x, z, 1), q = new Monster(scene, 'slime', ok ? x : m.pos.x, ok ? z : m.pos.z); q.minion = true; q.hp = 1; q.size *= 0.75; monsters.push(q); } }
 }
 
 // ---------- 모닥불에 앉기 ----------
@@ -483,7 +483,7 @@ function frame(real) {
   // 히트스톱: 거의 멈춤 → 큰 타격 뒤에는 잠깐 느린 동작 → 원래 속도
   game.stop = max(0, game.stop - real); const held = game.stop > 0; if (!held) game.slow = max(0, (game.slow ?? 0) - real); const dt = held ? real * 0.02 : real * (game.slow > 0 ? lerp(1, 0.35, smooth(0, 0.18, game.slow)) : 1); game.time += dt; U.uTime.value = game.time;
   if (!game.freeze) {
-    updateHero(dt); hero.pose(dt, game.time); updateScene(real); loot.update(dt, game.time, hero); escort.update(dt, hero, monsters, game.talk?.f === old || !!game.scene); if (game.kingDue && !escort.active && !game.talk && !game.scene && town(hero.pos.x, hero.pos.z) < 0.05 && hero.state !== 'down') { game.kingDue = false; callKing(); }
+    updateHero(dt); hero.pose(dt, game.time); updateScene(real); loot.update(dt, game.time, hero); escort.update(dt, hero, monsters, game.talk?.f === old || !!game.scene); if (game.kingDue && !escort.active && !game.talk && !game.scene && !inVillage(hero.pos.x, hero.pos.z, 0) && hero.state !== 'down' && (game.kingT = (game.kingT ?? 0) - dt) < 0) { game.kingT = 0.5; callKing(); }
     if (!game.talk && !game.scene) for (const m of [...monsters]) m.update(dt, hero, monsters, event); // 이야기하는 동안 몬스터는 멈춰 있습니다
     for (let i = monsters.length - 1; i >= 0; i--) if (monsters[i].gone) { monsters[i].dispose(scene); monsters.splice(i, 1); }
     if (held) for (const m of monsters) if (m.hitT > 0) { const q = sin(performance.now() * 0.11) * 0.055 * min(1.6, m.r * 2); m.root.position.x += cos(hero.yaw) * q; m.root.position.z -= sin(hero.yaw) * q; } // 멈춘 동안 맞은 쪽만 부르르 떱니다
@@ -521,6 +521,7 @@ $('view').addEventListener('webglcontextlost', () => { game.pause = true; const 
 
 // ---------- 화면 글자 ----------
 function hud() {
+  $('count').classList.toggle('off', !game.metChief); // 부탁을 받기 전에는 세지 않습니다
   showHearts(hero.hp, hero.maxHp);
   $('quest').innerHTML = game.done ? '평화' : game.king ? '왕슬라임' : `${min(game.kills, GOAL)}<small> / ${GOAL}</small>`; $('count').setAttribute('aria-label', game.done ? '마을을 지켜냈습니다' : game.king ? '왕슬라임을 물리치세요' : `초원의 몬스터 ${GOAL}마리 가운데 ${min(game.kills, GOAL)}마리`);
 }

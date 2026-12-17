@@ -1,7 +1,12 @@
 // 몬스터: 슬라임, 버섯돌이, 왕슬라임
 import * as THREE from 'three';
-import { floorY, move, sin, cos, abs, max, min, PI, TAU, hypot, clamp, lerp, smooth, damp, angDiff, heading, riverD, pathD, canStand } from './world.js';
+import { floorY, move as step, inVillage, sin, cos, abs, max, min, PI, TAU, hypot, clamp, lerp, smooth, damp, angDiff, heading, riverD, pathD, canStand } from './world.js';
 
+// 몬스터는 마을에 들어오지 못합니다. 어귀에 닿으면 막히거나 옆으로 미끄러지고, 날아가던 몸은 되튕깁니다
+function move(p, dx, dz, r, swim, up) {
+  const x = p.x, z = p.z; step(p, dx, dz, r, swim, up); if (!inVillage(p.x, p.z, r) || inVillage(x, z, r)) return;
+  const nx = p.x, nz = p.z; if (!inVillage(nx, z, r)) p.z = z; else if (!inVillage(x, nz, r)) p.x = x; else { p.x = x; p.z = z; }
+}
 const std = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
 const ball = new THREE.SphereGeometry(1, 24, 18);
 const part = (p, g, m, pos, s = [1, 1, 1], r = [0, 0, 0]) => { const o = new THREE.Mesh(g, m); o.position.set(...pos); o.scale.set(...s); o.rotation.set(...r); o.castShadow = true; p.add(o); return o; };
@@ -101,15 +106,15 @@ export class Monster {
   update(dt, hero, others, ev) {
     this.t += dt; this.clock += dt; this.cool -= dt; this.hitT -= dt; this.stun = (this.stun ?? 0) - dt; const K = this.K, p = this.pos;
     if (!this.alive) { if (this.state === 'fly') this.fly(dt, others, ev); else this.dying(dt, ev); this.glow(); return; }
-    let dx = hero.pos.x - p.x, dz = hero.pos.z - p.z; const d = hypot(dx, dz) || 1, to = Math.atan2(dx, dz); let mx = 0, mz = 0, air = 0;
+    let dx = hero.pos.x - p.x, dz = hero.pos.z - p.z; const d = hypot(dx, dz) || 1, to = Math.atan2(dx, dz); let mx = 0, mz = 0, air = 0; const safe = inVillage(hero.pos.x, hero.pos.z); // 용사가 마을로 돌아가면 쫓기를 그만둡니다
     const hopRate = this.kind === 'king' ? 1.15 : 1.75, beat = (this.clock * hopRate) % 1, slimy = this.kind !== 'shroom';
     const go = (a, s) => { this.yaw += angDiff(this.yaw, a) * min(1, dt * 7); const b = slimy ? (beat < 0.6 ? 1.6 : 0) : 1; mx = sin(this.yaw) * s * b; mz = cos(this.yaw) * s * b; if (slimy) { air = beat < 0.6 ? sin(beat / 0.6 * PI) * (this.kind === 'king' ? 0.5 : 0.34) : 0; if (this.lastBeat < 0.6 && beat >= 0.6) { this.sqv -= 3.2; if (this.kind === 'king') ev('land', this); } } };
     if (this.state === 'spawn') { if (this.t > 0.45) this.set('idle'); }
     else if (this.state === 'idle') {
-      if (d < K.sight && hero.hp > 0 && hero.awake) { this.set('chase'); ev('notice', this); }
+      if (d < K.sight && hero.hp > 0 && hero.awake && !safe) { this.set('chase'); ev('notice', this); }
       else { if (!(this.turn > 0)) { this.turn = 1.5 + Math.random() * 2.5; const far = hypot(p.x - this.home.x, p.z - this.home.z) > 5; this.dir = far ? Math.atan2(this.home.x - p.x, this.home.z - p.z) : Math.random() * TAU; this.walk = Math.random() < 0.6; } this.turn -= dt; if (this.walk) go(this.dir, K.speed * 0.4); }
     } else if (this.state === 'chase') {
-      if (hero.hp <= 0 || d > K.sight * 1.9) this.set('idle');
+      if (hero.hp <= 0 || safe || d > K.sight * 1.9) this.set('idle');
       else if (d < K.range + (this.kind === 'king' ? 0.6 : 0) && this.cool <= 0 && (!slimy || beat > 0.6)) { this.set('windup'); ev('windup', this); }
       else if (d > K.r + 0.75) go(heading(p.x, p.z, hero.pos.x, hero.pos.z, this.r), K.speed); else this.yaw += angDiff(this.yaw, to) * min(1, dt * 6);
     } else if (this.state === 'windup') {
@@ -143,11 +148,17 @@ export class Monster {
 
 // 초원 사냥터 안의 빈 자리
 export function spawnSpot(hero, others) {
-  const town = (x, z) => abs(x) < 50 && z < -8 && z > -75, home = town(hero.x, hero.z); // 마을 안에서는 다리 건너 초원에 생깁니다
+  const home = inVillage(hero.x, hero.z, 0); // 마을 안에서는 다리 건너 초원에 생깁니다
   for (let i = 0; i < 120; i++) {
     const a = Math.random() * TAU, r = 12 + Math.random() * 18, x = home ? (Math.random() - 0.5) * 46 : hero.x + sin(a) * r, z = home ? 8 + Math.random() * 34 : hero.z + cos(a) * r;
-    if (town(x, z) || !canStand(x, z) || riverD(x, z) < 10 || hypot(x - hero.x, z - hero.z) < 11 || pathD(x, z) < 1 || others.some(o => hypot(o.pos.x - x, o.pos.z - z) < 3)) continue;
+    if (inVillage(x, z, 2) || !canStand(x, z) || riverD(x, z) < 10 || hypot(x - hero.x, z - hero.z) < 11 || pathD(x, z) < 1 || others.some(o => hypot(o.pos.x - x, o.pos.z - z) < 3)) continue;
     return [x, z];
   }
   return [-10, 18];
+}
+// 왕슬라임이 나타날 자리: 용사가 보는 쪽 초원에서, 큰 몸 둘레가 모두 트인 곳. 없으면 null
+export function kingSpot(hero, yaw) {
+  const open = (x, z) => !inVillage(x, z, 3) && riverD(x, z) > 13 && canStand(x, z) && [0, 1, 2, 3, 4, 5, 6, 7].every(i => canStand(x + sin(i * PI / 4) * 2.4, z + cos(i * PI / 4) * 2.4));
+  for (const r of [10, 8, 12, 14, 17]) for (let i = 0; i < 16; i++) { const a = yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * PI / 8, x = hero.x + sin(a) * r, z = hero.z + cos(a) * r; if (open(x, z)) { const p = { x: hero.x, z: hero.z }; for (let k = 0; k < r * 5; k++) step(p, sin(a) * 0.2, cos(a) * 0.2, 1.2); if (hypot(p.x - x, p.z - z) < 1.5) return [x, z]; } }
+  return null;
 }

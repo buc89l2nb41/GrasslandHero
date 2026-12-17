@@ -33,11 +33,11 @@ function glyph(kind, dull) {
 }
 
 export class Quests {
-  constructor({ looks, old, chief, dyer, escort, loot, shop, game, reward }) {
+  constructor({ looks, old, chief, dyer, escort, loot, shop, game, reward, start }) {
     Object.assign(this, { old, chief, dyer, escort, loot, shop, game, reward }); this.state = {}; this.paid = false; this.gift = null; this.sword = false;
     const M = { new: glyph('!'), ready: glyph('?'), wait: glyph('?', true) }; this.M = M; this.givers = [old, chief, dyer, ...looks.filter(o => FAVOR[o.name])];
     for (const o of this.givers) { const s = o.sign = document.body.appendChild(document.createElement('img')); s.className = 'hud sign'; s.alt = ''; }
-    chief.script = c => (c.done ? (this.paid ? null : (this.gift = () => { this.paid = true; reward('heart', '촌장의 보답입니다'); }, CHIEF.ready)) : c.king ? null : game.metChief ? null : CHIEF.ask(() => { game.metChief = true; }));
+    chief.script = c => (c.done ? (this.paid ? null : (this.gift = () => { this.paid = true; reward('heart', '촌장의 보답입니다'); }, CHIEF.ready)) : c.king ? null : game.metChief ? null : CHIEF.ask(() => { game.metChief = true; this.gift = start; }));
     for (const o of looks) if (FAVOR[o.name]) o.script = c => this.favor(o, c);
   }
   favor(o, c) {
