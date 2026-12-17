@@ -57,7 +57,8 @@ sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -34, right: 34, 
 const SM = LITE ? 1536 : 3072; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
 scene.add(sun, sun.target, hemi);
 
-let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving;
+let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving, vats, stirrer;
+const stirAt = new THREE.Vector3(), stirDir = new THREE.Vector3();
 const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
 const game = { kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: LITE ? 0.85 : 1, spawnT: 0, started: false, freeze: false };
@@ -70,7 +71,7 @@ async function build() {
   scene.environment = pm.fromScene(es, 0.02, 0.1, 1000).texture; scene.environmentIntensity = 0.5;
   await say('땅과 강을 빚는 중'); pebbles = makePebbles(); const ground = makeGround(); paving = ground.userData.paving; scene.add(ground, paving, makeRocks(), pebbles);
   await say('나무를 심는 중'); trees = makeTrees(); scene.add(trees);
-  await say('마을을 짓는 중'); village = makeVillage(); scene.add(village, makeVats(village.userData.vats));
+  await say('마을을 짓는 중'); village = makeVillage(); vats = makeVats(village.userData.vats); scene.add(village, vats);
   meadow = makeMeadow(); scene.add(meadow); await body; hero = new Hero(scene); if (!new URLSearchParams(location.search).has('compare')) wakeAt(campNear(0, -37)); // 다리 건너 초원의 야영지에서 시작합니다. 뒤로 마을 쪽 길과 탑이 보입니다
   for (let left = 1, all = 0; left > 0;) { left = meadow.lod(hero.pos, 12); all = max(all, left); await say(`초원에 풀을 심는 중 ${Math.round((1 - left / (all || 1)) * 100)}%`); }
   await say('용사를 깨우는 중'); folk = makeFolk(scene); old = folk.looks.find(o => o.roam); { const at = p => ({ x: p.x, y: floorY(p.x, p.z), z: p.z }), stops = [at(END), at(POST)]; gatherWalls(village, [...folk.looks, ...stops]); old.stops = [{ ...at(old), walls: old.walls }, ...stops]; } escort = new Escort(old, { say: saySoft, auto: f => startTalk(f) });
@@ -524,6 +525,7 @@ function frame(real) {
     const A = ATTACKS[hero.combo]; trail.update(dt, hero.hilt, hero.tip, hero.state === 'attack' && hero.t > A.hit[0] - 0.07 && hero.t < A.hit[1] + 0.04, hero.combo === 2, hero.J.armR.getWorldPosition(new THREE.Vector3()));
   }
   U.uHero.value.set(hero.pos.x, hero.pos.y + hero.hop, hero.pos.z); const fxT = held ? real * 0.35 : dt; rings.update(fxT); if (!game.freeze) magic.update(dt, fxT); parts.update(fxT); flyers(game.time); folk.update(game.time, hero.pos, game.winT > 0, camera.position);
+  { const s = (stirrer ??= folk.looks.find(o => o.job === 'stir'))?.a; if (s) { s.updateMatrixWorld(); vats.userData.stir(dt, s.getWorldPosition(stirAt), stirDir.set(0, 1, 0).transformDirection(s.matrixWorld)); } } // 염색집 주인의 막대기를 따라 물감이 돕니다
   if (game.scene && !game.scene.intro && cam.tk > 0.5) { const e = cam.shot.eye, l = cam.shot.look, d = hypot(l.x - e.x, l.z - e.z) || 1, k = min(d, 22) / d; focus.x = e.x + (l.x - e.x) * k; focus.z = e.z + (l.z - e.z) * k; focus.y = 1.2; } else { focus.x = hero.pos.x; focus.y = hero.pos.y; focus.z = hero.pos.z; }
   village.userData.wheel.rotation.x = game.time * 0.55; village.userData.flag(game.time);
   dropT -= dt; if (dropT <= 0) { dropT = 0.05; const f = village.userData.fountain; if (hypot(f.x - focus.x, f.z - focus.z) < 32) spray(parts); }
