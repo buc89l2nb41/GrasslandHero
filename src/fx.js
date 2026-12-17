@@ -190,6 +190,7 @@ const onset = b => { const d = b.getChannelData(0); let p = 0; for (const x of d
 const VOICE = { man: [0.6, 125, 0.45], woman: [0.85, 237, 0.45], elder: [2.2, 132, 0.66] };
 const buf = {}, amb = {}, url = k => import.meta.env.BASE_URL + 'audio/' + k + '.' + (!MP3_ONLY.has(k) && new Audio().canPlayType('audio/ogg; codecs="vorbis"') ? 'ogg' : 'mp3');
 let song = null, duck = 1;
+const MUSIC = 0.42 * 0.8; // 배경음 크기: 처음 정한 0.42의 80%
 export const sound = {
   on: true, want: null,
   get playing() { return song?.k ?? null; }, get loaded() { return Object.keys(buf).length; }, // 확인용
@@ -197,7 +198,7 @@ export const sound = {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
     try {
       ac = new AudioContext(); master = ac.createGain(); master.gain.value = 0.7; master.connect(ac.destination);
-      const bus = v => { const g = ac.createGain(); g.gain.value = v; g.connect(master); return g; }; synth = bus(0.5); fxBus = bus(0.85); musicBus = bus(0.42); ambBus = bus(0.7);
+      const bus = v => { const g = ac.createGain(); g.gain.value = v; g.connect(master); return g; }; synth = bus(0.5); fxBus = bus(0.85); musicBus = bus(MUSIC); ambBus = bus(0.7);
       noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; this.wind(); this.load();
     } catch { ac = null; }
   },
@@ -217,7 +218,7 @@ export const sound = {
   jingle(k) { if (!ac || !this.on || !buf[k]) return false; const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; g.gain.value = JINGLE[k]; s.connect(g).connect(musicBus); s.start(); duck = buf[k].duration; return true; },
   // 이어지는 소리의 크기(0~1): 강물, 모닥불. 매 프레임 불러 부드럽게 따라갑니다
   ambient(k, v) { if (!ac || !buf[k]) return; v *= AMB[k] ?? 1; let a = amb[k]; if (!a) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.loop = true; g.gain.value = 0; s.connect(g).connect(ambBus); s.start(); a = amb[k] = g; } a.gain.setTargetAtTime(v, ac.currentTime, 0.4); },
-  update(dt) { if (!ac) return; duck = max(0, duck - dt); const n = ac.currentTime; master.gain.setTargetAtTime(this.on ? 0.7 : 0, n, 0.05); musicBus.gain.setTargetAtTime(duck > 0 ? 0.1 : 0.42, n, duck > 0 ? 0.08 : 0.6); },
+  update(dt) { if (!ac) return; duck = max(0, duck - dt); const n = ac.currentTime; master.gain.setTargetAtTime(this.on ? 0.7 : 0, n, 0.05); musicBus.gain.setTargetAtTime(duck > 0 ? 0.1 : MUSIC, n, duck > 0 ? 0.08 : 0.6); },
   // 마을 사람이 일하는 소리(모루, 톱, 정, 비, 호미, 젓기). v: 거리에 따른 크기 0~1. 할 때마다 높이를 조금 바꿉니다
   work(k, v) {
     const w = WORK[k]; if (!ac || !this.on || !w || v < 0.01 || !buf[k]) return; const n = ac.currentTime, s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[k]; s.detune.value = (Math.random() * 2 - 1) * 70; g.gain.value = w[0] * v;
