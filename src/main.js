@@ -1,7 +1,7 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
-import { U, SUN, LITE, shedTextures } from './shared.js';
-import { Options, loadOptions } from './options.js';
+import { U, SUN, LITE, shedTextures, texLimit } from './shared.js';
+import { Options, loadOptions, TEX, texName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
 import { makeGround, makeRocks, makePebbles, makeWater } from './terrain.js';
@@ -32,7 +32,7 @@ import { makeVats } from './dyevat.js';
 
 const focus = { x: 0, y: 0, z: 0 }; // 그림자·등불·물방울을 챙길 자리. 보통은 용사, 마을을 훑어볼 때는 카메라 앞
 const $ = id => document.getElementById(id), wait = () => new Promise(r => { if (document.hidden) { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); } else setTimeout(r, 20); }); // 창이 가려지면 브라우저가 타이머를 늦추므로 다른 길로 기다립니다
-const say = async t => { $('load-text').textContent = t; window.__stage?.(t.replace(/ \d+%$/, '')); await wait(); }; // 단계를 적어 두면 도중에 페이지가 꺼져도 다음에 열 때 어디서 꺼졌는지 압니다
+const say = async t => { $('load-text').textContent = t; window.__stage?.(t.replace(/ \d+%$/, '')); markRun('load', t.replace(/ \d+%$/, '')); await wait(); }; // 단계를 적어 두면 도중에 페이지가 꺼져도 다음에 열 때 어디서 꺼졌는지 압니다
 const GOAL = 10;
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
@@ -64,7 +64,7 @@ const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
 // 화질 설정: 그리는 해상도의 배율. 자동은 휴대폰 0.85, PC 1에서 시작해 버거우면 낮춥니다
 const opt = loadOptions(), QUAL = { high: 1, mid: 0.8, low: 0.6 }, AUTO_Q = LITE ? 0.85 : 1;
-const game = { kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: QUAL[opt.q] ?? AUTO_Q, spawnT: 0, started: false, freeze: false };
+const game = { title: true, loading: false, kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: QUAL[opt.q] ?? AUTO_Q, spawnT: 0, started: false, freeze: false };
 
 async function build() {
   const body = loadHeroBody(renderer).then(() => loadFolk(renderer)); body.catch(() => {}); // 다른 준비를 하는 동안 같이 받습니다
@@ -90,8 +90,13 @@ async function build() {
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
   shots = SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s); near.tris = []; // 마을 첫 장면의 카메라 자리를 미리 골라 둡니다 (일하는 자리에 서 있는 사람들)
-  game.ready = game.title = true; window.__ready?.();
-  if (game.demo || new URLSearchParams(location.search).has('compare')) begin(); else { $('load').classList.add('ready'); } // 시작 메뉴: 게임 시작, 화질 설정
+  game.ready = true; window.__ready?.(); markRun('play'); begin();
+}
+// 시작 화면은 바로 띄우고, 게임 시작을 누르면 그때 고른 설정(사람 텍스처 등)으로 불러옵니다
+function start() {
+  if (!game.title || game.loading) return; game.loading = true; sound.wake(); options.close();
+  texLimit.max = TEX[texName(opt)]; options.texNow = texName(opt); $('load').classList.replace('ready', 'busy'); window.__stage?.('불러오기 시작');
+  build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });
 }
 // 시작 메뉴에서 게임 시작을 누르면 그때부터 장면이 움직입니다 (마을 사람이 부르는 첫 장면도 이때 시작)
 function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); }
@@ -417,7 +422,7 @@ const KEY = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 
 const typed = e => { if (game.demo && !['KeyV', 'KeyM'].includes(e.code)) setDemo(false); };
 addEventListener('keydown', e => {
   if (options.on) { if (e.code === 'Escape') options.close(); return; }
-  if (game.title) { if (!e.repeat && ['Enter', 'Space', 'KeyE'].includes(e.code) && document.activeElement?.id !== 'setup') { e.preventDefault(); begin(); } return; } // 시작 메뉴에서는 게임 조작을 받지 않습니다
+  if (game.title) { if (!e.repeat && ['Enter', 'Space', 'KeyE'].includes(e.code) && document.activeElement?.id !== 'setup') { e.preventDefault(); start(); } return; } // 시작 메뉴에서는 게임 조작을 받지 않습니다
   if (e.code === 'KeyO' && !e.repeat && !bag.on && !dialog.on) { openOptions(); return; }
   if (bag.on) { bag.key(e); return; } if (e.code === 'KeyI' && !e.repeat) { openBag(); return; } if (dialog.on) { if (!e.repeat) dialog.key(e); return; } if (e.repeat || !game.ready) return; if (skipScene(e.code)) { e.preventDefault(); return; } typed(e); if (e.code === 'KeyH') { game.tips = game.tips > 0 ? 0 : 999; return; } if (e.code === 'KeyE' && (hero.state === 'sit' || seatNear() || talkNear())) { interact(); return; } if (KEY[e.code]) { keys.add(KEY[e.code]); game.started = true; } if (e.code === 'KeyJ') press('attack'); if (e.code === 'Digit1' || e.code === 'KeyF') press('fire'); if (e.code === 'Digit2' || e.code === 'KeyR') press('bolt'); if (e.code === 'Space') { press('roll'); e.preventDefault(); } if (e.code === 'KeyV') setDemo(!game.demo); if (e.code === 'KeyM') { sound.on = !sound.on; } });
 addEventListener('keyup', e => keys.delete(KEY[e.code])); addEventListener('blur', () => keys.clear());
@@ -437,7 +442,7 @@ $('ask').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropag
 $('bagbtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); sound.wake(); openBag(); });
 $('pass').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); skipScene(); });
 $('optbtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); sound.wake(); openOptions(); });
-$('go').addEventListener('click', begin); $('setup').addEventListener('click', () => { sound.wake(); options.open(() => $('setup').focus()); });
+$('go').addEventListener('click', start); $('setup').addEventListener('click', () => { sound.wake(); options.open(() => $('setup').focus()); });
 
 // ---------- 설정 ----------
 const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle('on', !!opt.show);
@@ -631,5 +636,15 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: () => tune(), get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster };
-build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });
+window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: () => tune(), get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
+// 지난번 실행이 불러오는 중이나 게임 중에 꺼졌으면(메모리가 모자라 휴대폰이 끈 것) 설정을 한 단계 낮추고 시작 화면에 알립니다
+{
+  const crash = lastCrash(); clearRun();
+  if (crash) {
+    const how = lowerFor(opt), when = crash.phase === 'load' ? `불러오는 도중('${crash.stage ?? ''}')에` : '게임 중에';
+    if (how) { applyOptions(opt); options.mark(); $('tnote').textContent = `지난번 실행이 ${when} 꺼졌습니다. 메모리가 모자랐던 것 같아 ${how} 낮췄습니다. 화질 설정에서 바꿀 수 있습니다.`; $('tnote').hidden = false; }
+    else window.__report?.(`지난번 실행이 ${when} 꺼졌습니다`, '설정이 이미 가장 낮습니다. 이 기기에서는 메모리가 모자란 것 같습니다.');
+  }
+  addEventListener('pagehide', clearRun); addEventListener('pageshow', e => { if (e.persisted && game.loading) markRun(game.ready ? 'play' : 'load'); }); // 정상으로 떠날 때는 지웁니다
+  const q = new URLSearchParams(location.search); if (q.has('demo') || q.has('compare')) start(); else $('load').classList.add('ready');
+}

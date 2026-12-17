@@ -1,24 +1,46 @@
 // 설정 창: 화질, 1초에 그릴 장수, 사람 텍스처, 프레임 수 표시. 이 기기에 저장해 둡니다(저장이 막힌 브라우저에서는 이번 실행 동안만)
 const KEY = 'gh-options', DEF = { q: 'auto', fps: 'auto', tex: 'auto', show: false };
-// 사람 텍스처의 가장 큰 단계(한 변 픽셀). 자동은 휴대폰 1024, 컴퓨터 2048
+// 사람 텍스처의 가장 큰 단계(한 변 픽셀)
 export const TEX = { high: 2048, mid: 1024, low: 512 };
+// 브라우저는 남은 메모리를 알려 주지 않으므로 기기 정보로 대략 가립니다.
+// 메모리 2GB 이하라고 알려 주는 기기(크롬·안드로이드)와 화면이 작은 옛 아이폰(6~8, SE: 메모리 2~3GB)은 처음부터 가볍게 시작합니다
+const UA = navigator.userAgent, MOBILE = !matchMedia('(pointer: fine)').matches || /Android|iPhone|iPad|Mobile/i.test(UA);
+export const WEAK = (navigator.deviceMemory > 0 && navigator.deviceMemory <= 2) || (/iPhone|iPod/.test(UA) && Math.max(screen.width, screen.height) <= 667);
+const AUTO_TEX = WEAK ? 'low' : MOBILE ? 'mid' : 'high';
+export const texName = o => (o.tex === 'auto' ? AUTO_TEX : o.tex);
 export function loadOptions() { try { return { ...DEF, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { ...DEF }; } }
 const save = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { } };
+
+// 실행 기록: 불러오는 중이나 게임 중에 적어 두고, 페이지를 정상으로 떠날 때 지웁니다.
+// 다음에 열 때 남아 있으면 휴대폰이 메모리가 모자라 페이지를 끈 것이니 설정을 한 단계 낮춥니다
+const RUN = 'gh-run';
+export const markRun = (phase, stage) => { try { localStorage.setItem(RUN, JSON.stringify({ phase, stage })); } catch { } };
+export const clearRun = () => { try { localStorage.removeItem(RUN); } catch { } };
+export function lastCrash() { try { return JSON.parse(localStorage.getItem(RUN) || 'null'); } catch { return null; } }
+const NAMES = { high: '높음', mid: '보통', low: '낮음' }, DOWN = { high: 'mid', mid: 'low' };
+// 사람 텍스처를 먼저, 이미 낮음이면 화질을 낮춥니다. 더 낮출 수 없으면 null
+export function lowerFor(o) {
+  const t = texName(o); if (DOWN[t]) { o.tex = DOWN[t]; save(o); return `사람 텍스처를 ${NAMES[o.tex]}으로`; }
+  const q = o.q === 'auto' ? 'high' : o.q; if (DOWN[q]) { o.q = DOWN[q]; save(o); return `화질을 ${NAMES[o.q]}으로`; }
+  return null;
+}
 
 const ROWS = [
   ['q', '화질', [['auto', '자동'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']]],
   ['fps', '1초에 그릴 장수', [['auto', '자동'], ['60', '60'], ['30', '30'], ['24', '24']]],
-  ['tex', '사람 텍스처', [['auto', '자동'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']]],
+  ['tex', '사람 텍스처', [['auto', '기기에 맞춤'], ['high', '높음'], ['mid', '보통'], ['low', '낮음']]],
   ['show', '프레임 수 표시', [[false, '끔'], [true, '켬']]],
 ];
 
 // opt: 지금 설정(이 객체를 고칩니다), apply(opt): 바뀔 때마다 부릅니다, sound: 누를 때 소리
+// texNow: 불러온 사람 텍스처. 불러오기 전(시작 화면)에는 null이라 바꾸면 그대로 쓰입니다
 export class Options {
   constructor(opt, apply, sound) {
-    this.opt = opt; this.apply = apply; this.sound = sound; this.on = false; this.texNow = opt.tex;
+    this.opt = opt; this.apply = apply; this.sound = sound; this.on = false; this.texNow = null;
     const box = this.box = document.createElement('div'); box.id = 'opts'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '설정');
     box.innerHTML = `<div class="win"><h3>설정</h3>${ROWS.map(([k, name, vals]) => `<div class="row"><span>${name}</span><div class="seg" data-k="${k}">${vals.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('')}
-      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 자동은 휴대폰 보통, 컴퓨터 높음입니다. 낮출수록 메모리를 덜 씁니다.</p><p class="redo">사람 텍스처는 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
+      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.</p><p class="redo">사람 텍스처는 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
+    box.querySelector('.auto-tex').textContent = NAMES[AUTO_TEX];
     box.addEventListener('pointerdown', e => e.stopPropagation());
     box.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) { if (e.target === box) this.close(); return; }
@@ -28,7 +50,7 @@ export class Options {
     });
     document.body.append(box); this.mark();
   }
-  mark() { for (const s of this.box.querySelectorAll('.seg')) for (const b of s.children) b.classList.toggle('sel', String(this.opt[s.dataset.k]) === b.dataset.v); this.box.querySelector('.redo').classList.toggle('on', this.opt.tex !== this.texNow); }
+  mark() { for (const s of this.box.querySelectorAll('.seg')) for (const b of s.children) b.classList.toggle('sel', String(this.opt[s.dataset.k]) === b.dataset.v); this.box.querySelector('.redo').classList.toggle('on', this.texNow !== null && texName(this.opt) !== this.texNow); }
   open(done) { this.done = done; this.on = true; this.box.classList.add('on'); this.box.querySelector('.seg .sel')?.focus(); }
   close() { if (!this.on) return; this.on = false; this.box.classList.remove('on'); const d = this.done; this.done = null; d?.(); }
 }
