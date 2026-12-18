@@ -291,7 +291,8 @@ export function makeVillage(detail = 'high') {
   bridge(k); props(k);
   group.add(k.mesh(mat));
   const far = new Kit(77, true); landmarks(far, smoke); group.add(far.mesh(mat));
-  const tk = new Kit(88), flag = makeTower(tk, POI.tower1); group.add(tk.mesh(mat), flag.mesh);
+  // 망루: 둥근 벽에 맞게 휜 돌은 거칠게 만들면 윗면과 아랫면이 안으로 당겨져 줄 사이가 벌어지므로, 돌다리처럼 원래 조각을 씁니다(건물 단순하게와 먼 거리에서)
+  const tk = new Kit(88); tk.exact = true; const flag = makeTower(tk, POI.tower1); group.add(tk.mesh(mat), flag.mesh);
   // 물레방아
   const w = new Kit(5); w.soak = 0.85; const mill = HOUSES.find(h => h.kind === 'mill');
   for (const s of [-0.55, 0.55]) { for (let i = 0; i < 16; i++) { const a = (i + 0.5) / 16 * TAU; w.box(0.12, 0.22, 0.86, 0x7b5535, s, cos(a) * 2.05, sin(a) * 2.05, a, 0, 0, 0.15); } for (let i = 0; i < 4; i++) w.box(0.1, 4.0, 0.13, 0x6a4630, s, 0, 0, i / 4 * PI); }
