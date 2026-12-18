@@ -449,15 +449,15 @@ $('optbtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPro
 $('go').addEventListener('click', start); $('setup').addEventListener('click', () => { sound.wake(); options.open(() => $('setup').focus()); });
 
 // ---------- 설정 ----------
-const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle('on', !!opt.show);
+const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free');
 // 브라우저가 내장 그래픽이나 CPU로 그리고 있으면 시작 화면과 설정 창에서 바꾸는 법을 안내합니다
 const gpu = gpuInfo(renderer, LITE); gpuTitleNote(gpu, $('gnote')); options.gpu(gpu, () => gpuHelp(gpu));
 // 게임 중에 열면 세상을 멈춥니다
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
   probe = null; // 재는 도중에 설정을 바꾸면 그만 잽니다(다음에 불러올 때 다시 잽니다)
-  game.quality = roof = QUAL[opt.q] ?? tuned?.q ?? AUTO_Q; cap = opt.fps === 'auto' ? (tuned?.cap ?? (LITE ? 60 : 0)) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap; lookLv = tuned?.level ?? 0;
-  $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize(); options.autoLook(lookWords());
+  game.quality = roof = QUAL[opt.q] ?? tuned?.q ?? AUTO_Q; cap = opt.fps === 'auto' ? (tuned?.cap ?? (LITE ? 60 : 0)) : +opt.fps || 0; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap; lookLv = tuned?.level ?? 0;
+  $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free'); applyLook(); if (post) resize(); options.autoLook(lookWords());
 }
 // 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과.
 // 자동인 항목은 단계(lookLv)를 따릅니다. 0이 모두 켬이고, 효과가 큰 순서(강물 반사 → 그림자 → 풀·화면 효과 → 먼 나무)로 줄입니다. 직접 고른 항목은 그대로 둡니다
@@ -692,16 +692,20 @@ function frame(real) {
   game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = !bakedOn && sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
 }
 // cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다), shown 프레임 수 표시용 셈
-let last = 0, due = 0, slow = 0, winN = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps, tick = 0, gaps = [], roof = game.quality, good = 0, bad = 0, shown = { n: 0, t: 0 };
+let last = 0, due = 0, slow = 0, winN = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps || 0, tick = 0, gaps = [], roof = game.quality, good = 0, bad = 0, shown = { n: 0, t: 0 };
+// 1초에 그릴 장수 '제한 없음': 화면 주사를 기다리지 않고 한 장을 다 그리면 바로 다음 장을 그립니다. 화면에는 주사율만큼만 보이지만, 프레임 수는 이 기기가 1초에 그려 낼 수 있는 장수입니다.
+// 탭이 가려지면 보통처럼 주사에 맞춰(가려진 동안은 멈춤) 그래픽카드를 쉬게 합니다
+const ticker = new MessageChannel(); ticker.port1.onmessage = () => loop(performance.now());
+const nextFrame = () => { if (opt.fps === 'free' && !document.hidden && !game.pause) ticker.port2.postMessage(0); else requestAnimationFrame(loop); };
 function loop(now) {
-  requestAnimationFrame(loop); gaps.push(now - tick); tick = now; if (gaps.length > 900) gaps.length = 0;
+  nextFrame(); gaps.push(now - tick); tick = now; if (gaps.length > 900) gaps.length = 0;
   // 한도가 있으면 정해 둔 때가 된 주사에만 그립니다. 60Hz 화면에서 24장은 두 번·세 번 주사마다 번갈아 그려 평균 24장이 됩니다 (120Hz 휴대폰이 두 배로 그려 뜨거워지지 않게도 합니다)
   if (cap) { const step = 1000 / cap; if (now < due - 4) return; due = (now - due > step ? now : due) + step; }
   const raw = (now - last) / 1000; last = now; if (game.pause) return; const t0 = performance.now(); frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
   if (probe) probeStep(t0, min(raw, 0.1)); // 처음 장면에서 자동 값을 고르는 동안에는 게임 중 자동 조절을 쉽니다
   if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); winN++;
   { const wf = winN / slow; if (slow > 3 || (slow > 1.5 && wf < 30)) { slow = 0; winN = 0; if (!probe) tune(wf); } } // 3초마다 맞추고, 1초에 30장도 안 되면 1.5초마다 맞춥니다. 그동안 그린 장수로 잽니다
-  if (opt.show) { shown.n++; if (now - shown.t > 500) { $('fps').textContent = `${Math.round(shown.n * 1000 / (now - shown.t))} fps` + (cap ? ` / ${cap}` : ''); shown.n = 0; shown.t = now; } }
+  if (opt.show || opt.fps === 'free') { shown.n++; if (now - shown.t > 500) { $('fps').textContent = `${Math.round(shown.n * 1000 / (now - shown.t))} fps` + (cap ? ` / ${cap}` : opt.fps === 'free' ? ' (제한 없음)' : ''); shown.n = 0; shown.t = now; } }
 }
 // 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 그다음 자동인 항목(반사·그림자·풀·화면 효과·먼 나무)을 한 단계씩 줄이고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
 // 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
