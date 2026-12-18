@@ -19,12 +19,21 @@ function curved(R, w, h, r, d = T, trim = null, rough = 0.12) {
   for (let i = 0; i < p.count; i++) { if (trim) { const [u, v] = trim(p.getX(i), p.getY(i)); p.setX(i, u); p.setY(i, v); } const a = p.getX(i) / r, q = m + p.getZ(i); p.setX(i, sin(a) * q); p.setZ(i, cos(a) * q - m); }
   g.computeVertexNormals(); return g;
 }
+// 돌 뒤의 회반죽: 벽 두께 가운데에 돌보다 조금 크게 넣어, 돌 사이 틈으로 탑 안이나 하늘이 비치지 않게 합니다(틈이 벽을 뚫어 화질을 낮추면 밝은 선으로 보였습니다)
+function backing(w, h, r, d, trim) {
+  const g = new THREE.BoxGeometry(w, h, 0.12, max(2, Math.ceil(w / 0.3)), 1, 1), p = g.attributes.position, m = r - d / 2;
+  for (let i = 0; i < p.count; i++) { if (trim) { const [u, v] = trim(p.getX(i), p.getY(i)); p.setX(i, u); p.setY(i, v); } const a = p.getX(i) / r, q = m + p.getZ(i); p.setX(i, sin(a) * q); p.setZ(i, cos(a) * q - m); }
+  g.computeVertexNormals(); return g;
+}
+const MORTAR = 0x5f5a50;
 
 export function makeTower(k, at) {
   const R = k.R, rot = 0.5, y0 = height(at.x, at.z), C0 = cos(rot), S0 = sin(rot), G = 3; k.at(at.x, y0, at.z, rot);
   const world = (x, z) => [at.x + x * C0 + z * S0, at.z - x * S0 + z * C0], ground = (x, z) => height(...world(x, z)) - y0;
   const LIM = DOOR.w / 2 + DOOR.band - 0.03, YS = DOOR.y + DOOR.h - DOOR.w / 2, fit = (a, yc, r) => { const c = (a - PI) * r; return (x, y) => { const u = c + x, v = yc + y - YS; if (v <= 0) return [abs(u) < LIM ? (u < 0 ? -LIM : LIM) - c : x, y]; const q = hypot(u, v); return q >= LIM || q < 0.01 ? [x, y] : [u / q * LIM - c, v / q * LIM + YS - yc]; }; };
-  const put = (a, p, t, y, h, r, d, tone) => k.add(curved(R, (t - p) / G * r - 0.014, h - 0.014, r, d, abs(a - PI) < 0.7 && y > 0 && y < YS + LIM ? fit(a, y + h / 2, r) : null), pick(R, STONE), sin(a) * (r - d / 2), y + h / 2, cos(a) * (r - d / 2), 0, a, 0, tone, RIVEN);
+  // 회반죽은 따로 정한 난수를 써서 돌의 모양과 색이 예전과 같게 둡니다
+  const mR = rng(4417), back = (a, w, y, h, r, d, trim) => { const keep = k.R; k.R = mR; k.add(backing(w + 0.012, h + 0.01, r, d, trim), MORTAR, sin(a) * (r - d / 2), y + h / 2, cos(a) * (r - d / 2), 0, a, 0, 0.05, RIVEN); k.R = keep; };
+  const put = (a, p, t, y, h, r, d, tone) => { const trim = abs(a - PI) < 0.7 && y > 0 && y < YS + LIM ? fit(a, y + h / 2, r) : null; k.add(curved(R, (t - p) / G * r - 0.014, h - 0.014, r, d, trim), pick(R, STONE), sin(a) * (r - d / 2), y + h / 2, cos(a) * (r - d / 2), 0, a, 0, tone, RIVEN); back(a, (t - p) / G * r, y, h, r, d, trim); };
 
   // 벽: 가로줄은 수평을 지키고 돌의 너비만 다릅니다. 길이는 반지름 G인 고리 위의 값으로 셉니다
   const ringLen = TAU * G, ys = DOOR.y + DOOR.h - DOOR.w / 2, holesAt = (y, h) => {
