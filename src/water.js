@@ -6,9 +6,23 @@ import { DETAIL } from './textures.js';
 
 const RINGS = 14;
 // 물결 고리: 용사가 걷거나 뛰어들 때 퍼집니다. (x, z, 나이 초, 세기)
-export const rings = { uRip: { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 0, 0)) }, at: 0, uWake: { value: new THREE.Vector4(0, 0, 0, 1) }, uWakeK: { value: 0 } };
-// 헤엄칠 때 앞에서 갈라져 뒤로 벌어지는 물살. (x, z)는 물을 가르는 앞머리, (dx, dz)는 나아가는 쪽, k 세기
-export function setWake(x, z, dx, dz, k, dt) { const w = rings.uWake.value, e = 1 - Math.exp(-4 * dt); let a = Math.atan2(w.z, w.w), b = Math.atan2(dx, dz) - a; b = Math.atan2(Math.sin(b), Math.cos(b)); a += b * (rings.uWakeK.value < 0.02 ? 1 : e); w.set(x, z, Math.sin(a), Math.cos(a)); rings.uWakeK.value += (k - rings.uWakeK.value) * (1 - Math.exp(-(k > rings.uWakeK.value ? 3 : 1.6) * dt)); }
+// 지나온 앞머리 자리(물살의 길): 0번은 지금 앞머리, 그 뒤로 0.25m마다 남긴 자리. (x, z, 앞머리부터 길을 따라 잰 거리, 남길 때의 세기)
+const TRAIL = 32, STEP = 0.25, LONG = 7.5;
+export const rings = { uRip: { value: Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, 0, 0)) }, at: 0, uWake: { value: new THREE.Vector4(0, 0, 0, 1) }, uWakeK: { value: 0 }, uTrail: { value: Array.from({ length: TRAIL }, () => new THREE.Vector4()) }, uTrailN: { value: 0 } };
+const trail = [];
+// 헤엄칠 때 앞에서 갈라져 뒤로 벌어지는 물살. (x, z)는 물을 가르는 앞머리, (dx, dz)는 나아가는 쪽, k 세기.
+// 앞머리 앞쪽은 나아가는 쪽을 빠르게 따르고, 뒤로 벌어지는 두 갈래는 지나온 길을 따라 휩니다. 이미 생긴 물살은 그 자리에 남아 1초 남짓에 걸쳐 잦아듭니다
+export function setWake(x, z, dx, dz, k, dt) {
+  const w = rings.uWake.value, e = 1 - Math.exp(-12 * dt); let a = Math.atan2(w.z, w.w), b = Math.atan2(dx, dz) - a; b = Math.atan2(Math.sin(b), Math.cos(b)); a += b * (rings.uWakeK.value < 0.02 ? 1 : e); w.set(x, z, Math.sin(a), Math.cos(a));
+  const K = rings.uWakeK; K.value += (k - K.value) * (1 - Math.exp(-(k > K.value ? 3 : 1.6) * dt));
+  // 순간이동했으면 길을 새로 시작합니다
+  if (trail.length && Math.hypot(x - trail[0].x, z - trail[0].z) > 3) trail.length = 0;
+  for (const t of trail) t.w *= Math.exp(-1.1 * dt);
+  if (!trail.length || Math.hypot(x - trail[0].x, z - trail[0].z) > STEP) trail.unshift({ x, z, w: K.value });
+  const P = rings.uTrail.value; P[0].set(x, z, 0, K.value); let s = 0, px = x, pz = z, n = 1, top = K.value;
+  for (const t of trail) { if (n >= TRAIL || s > LONG) break; s += Math.hypot(t.x - px, t.z - pz); px = t.x; pz = t.z; P[n++].set(t.x, t.z, s, t.w); top = Math.max(top, t.w); }
+  trail.length = Math.min(trail.length, n - 1); rings.uTrailN.value = top > 0.01 ? n : 0;
+}
 const born = new Float32Array(RINGS);
 export function addRing(x, z, power) { const i = rings.at = (rings.at + 1) % RINGS; rings.uRip.value[i].set(x, z, 0, power); born[i] = power; }
 export function updateRings(dt) { rings.uRip.value.forEach((r, i) => { if (r.w <= 0) return; r.z += dt; const k = 1 - r.z / 2.6; r.w = k > 0 ? born[i] * k * k : 0; }); }
@@ -16,13 +30,13 @@ export function updateRings(dt) { rings.uRip.value.forEach((r, i) => { if (r.w <
 export function waterMaterial(mirror, texM) {
   return new THREE.ShaderMaterial({
     transparent: true, side: THREE.DoubleSide, depthWrite: false,
-    uniforms: { ...U, uRip: rings.uRip, uWake: rings.uWake, uWakeK: rings.uWakeK, mirror: { value: mirror }, texM: { value: texM }, seen: { value: 1 }, under: { value: null }, underZ: { value: null }, res: { value: new THREE.Vector2(1, 1) }, proj: { value: new THREE.Vector4() } },
+    uniforms: { ...U, uRip: rings.uRip, uWake: rings.uWake, uWakeK: rings.uWakeK, uTrail: rings.uTrail, uTrailN: rings.uTrailN, mirror: { value: mirror }, texM: { value: texM }, seen: { value: 1 }, under: { value: null }, underZ: { value: null }, res: { value: new THREE.Vector2(1, 1) }, proj: { value: new THREE.Vector4() } },
     vertexShader: /* glsl */`
     attribute float aDepth; attribute vec4 aRiv; uniform mat4 texM;
     varying float vD; varying vec4 vR; varying vec3 w; varying vec4 m;
     void main(){vD=aDepth;vR=aRiv;w=position;m=texM*vec4(position,1.);gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
     fragmentShader: COMMON + HAZE + DETAIL + /* glsl */`
-    uniform vec3 uFire,uFireCol; uniform sampler2D mirror,under,underZ; uniform float seen; uniform vec2 res; uniform vec4 proj; uniform vec4 uRip[${RINGS}]; uniform vec4 uWake; uniform float uWakeK; uniform mat4 projectionMatrix;
+    uniform vec3 uFire,uFireCol; uniform sampler2D mirror,under,underZ; uniform float seen; uniform vec2 res; uniform vec4 proj; uniform vec4 uRip[${RINGS}]; uniform vec4 uWake; uniform float uWakeK; uniform vec4 uTrail[${TRAIL}]; uniform int uTrailN; uniform mat4 projectionMatrix;
     varying float vD; varying vec4 vR; varying vec3 w; varying vec4 m;
     vec2 rip(vec2 p){ return slope(tx(p,TX_ripple,SZ_ripple)); }
     float lin(vec2 q){ return proj.w/(texture2D(underZ,q).r*2.-1.+proj.z); }
@@ -36,10 +50,16 @@ export function waterMaterial(mirror, texM) {
       s*=mix(.62,1.15,smoothstep(.3,.7,texture2D(uNoise,p*.017+uTime*.004).r)); // 바람이 스치는 곳과 잔잔한 곳
       s*=smoothstep(-.02,.35,vD)*.75+.25;
       vec2 ring=vec2(0.); for(int i=0;i<${RINGS};i++){ vec4 k=uRip[i]; if(k.w<=0.)continue; vec2 d=p-k.xy; float l=length(d),e=l-.12-k.z*1.25; ring+=d/max(l,.06)*k.w*exp(-e*e*11.)*cos(e*17.); }
-      float cut=0.; if(uWakeK>.01){ vec2 d=p-uWake.xy,f=uWake.zw,o=vec2(f.y,-f.x); float b=-dot(d,f),l=dot(d,o); if(b>-.5&&b<7.){
+      // 갈라진 물 마루와 부서진 물거품. 앞머리 뒤쪽은 지나온 길에서 가장 가까운 곳을 찾아, 길을 따라 잰 거리(b)와 길에서 옆으로 떨어진 거리(l)로 그립니다
+      float cut=0.; if(uTrailN>1&&distance(p,uWake.xy)<10.){ vec2 d=p-uWake.xy,f=uWake.zw,o=vec2(f.y,-f.x); float b=-dot(d,f),l=dot(d,o),W=uWakeK;
+        if(b>0.){ float bd=1e9; for(int i=0;i<${TRAIL - 1};i++){ if(i+1>=uTrailN)break; vec4 a=uTrail[i],c=uTrail[i+1]; vec2 sg=c.xy-a.xy; float sl=length(sg); if(sl<1e-3)continue; vec2 dr=sg/sl; float u=dot(p-a.xy,dr),t=clamp(u,0.,sl),dd=distance(p,a.xy+dr*t);
+          // 길 끝 너머는 마지막 방향으로 곧게 이어 봅니다
+          if(i+2>=uTrailN&&u>sl){ t=u; dd=abs(dot(p-a.xy,vec2(dr.y,-dr.x))); }
+          if(dd<bd){ bd=dd; b=a.z+t; f=-dr; o=vec2(f.y,-f.x); l=dot(p-a.xy,o); W=mix(a.w,c.w,clamp(t/sl,0.,1.)); } } }
+        if(b>-.5&&b<7.){
         float bb=max(b,0.),wob=(texture2D(uNoise,p*.35+uTime*.05).r-.5)*.16*min(bb,1.5),e=length(vec2(l,min(b,0.)*1.2))-(.13+bb*.36)+wob,wd=.075+bb*.045; vec2 g=normalize(o*(l<0.?-1.:1.)+f*.36);
-        float live=uWakeK*exp(-bb*.55)*smoothstep(-.4,-.05,b); ring+=g*(e/wd)*exp(-e*e/(wd*wd))*live*1.15; ring+=g*sin((e+.02)*26.)*exp(-e*e*9.)*step(e,0.)*live*.20;
-        cut=live*1.5*exp(-bb*.55)*exp(-e*e/(wd*wd)*1.6)*smoothstep(.36,.60,texture2D(uNoise,p*1.7-f*uTime*.12).b*.6+texture2D(uNoise,p*4.3).r*.4); } } // 갈라진 물 마루와 부서진 물거품
+        float live=W*exp(-bb*.55)*smoothstep(-.4,-.05,b); ring+=g*(e/wd)*exp(-e*e/(wd*wd))*live*1.15; ring+=g*sin((e+.02)*26.)*exp(-e*e*9.)*step(e,0.)*live*.20;
+        cut=live*1.5*exp(-bb*.55)*exp(-e*e/(wd*wd)*1.6)*smoothstep(.36,.60,texture2D(uNoise,p*1.7-f*uTime*.12).b*.6+texture2D(uNoise,p*4.3).r*.4); } }
       s+=ring;
       vec3 n=normalize(vec3(-s.x,1.,-s.y));
       // 물 밑 장면을 물결만큼 휘어서 읽습니다. 물 앞에 있는 것은 휘지 않습니다
