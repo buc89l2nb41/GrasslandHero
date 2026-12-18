@@ -131,20 +131,27 @@ function broad() {
 
 // 가까운 잎은 접힌 면마다 실제 기울기로 빛을 받고, 멀어지면 위쪽 빛으로 부드럽게 바뀝니다
 const BLADE_NORMAL = `float faceDirection=1.; vec3 normal=normalize(vNormal); { vec3 fn=cross(dFdx(vViewPosition),dFdy(vViewPosition)); float fl=dot(fn,fn); if(fl>1e-16){ fn/=sqrt(fl); fn*=dot(fn,normal)<0.?-1.:1.; normal=normalize(mix(normal,fn,.46*(1.-smoothstep(9.,30.,length(vViewPosition))))); } } vec3 nonPerturbedNormal=normal;`;
-function material(isPlant) {
+// merged: 한 칸의 꽃 여덟 종류를 한 번에 그리는 재질. 바탕에는 모든 종류의 모양이 이어 붙어 있고(aSp 종류 번호),
+// 포기마다 자기 종류(aKind)가 아닌 꼭짓점은 화면 밖으로 보내 바로 버립니다. uPlantFar는 설정의 '풀' 보이는 거리 비율
+const plantFar = { value: 1 };
+function material(isPlant, merged = false) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
-  mat.customProgramCacheKey = () => 'meadow2' + isPlant; // 풀과 꽃의 셰이더가 섞이지 않게
+  // 풀과 꽃의 셰이더가 섞이지 않게
+  mat.customProgramCacheKey = () => 'meadow2' + isPlant + merged;
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U);
+    Object.assign(s.uniforms, U); s.uniforms.uPlantFar = plantFar;
     s.vertexShader = COMMON + /* glsl */`
       attribute vec4 aPos; attribute vec4 aRnd; attribute float aT;
       ${isPlant ? 'attribute vec4 aC; attribute vec3 aCol;' : 'attribute vec4 aSide;'}
+      ${merged ? 'attribute float aSp; attribute float aKind; uniform float uPlantFar;' : ''}
       varying vec3 vTint; varying float vGlow;
     ` + s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);')
       .replace('#include <begin_vertex>', /* glsl */`
+      ${merged ? 'if(abs(aSp-aKind)>.5){ gl_Position=vec4(0.,0.,2.,1.); return; }' : ''}
       vec3 root=aPos.xyz; vec3 eye=cameraPosition-root; float d=length(eye);
       float keep=${isPlant ? 'mix(1.1,.4,smoothstep(30.,92.,d))' : 'mix(1.1,.09,smoothstep(9.,66.,d))'};
       float show=(1.-smoothstep(keep-.1,keep,aRnd.y))*(1.-smoothstep(${isPlant ? '76.,94.' : '94.,116.'},d))*smoothstep(.5,2.6,d);
+      ${merged ? '// 따로 그릴 때 칸째로 숨기던 거리: 이삭풀·넓은잎·별꽃·둥근 잎은 62m, 나머지는 94m(보이는 거리 비율을 곱함)\n      show*=step(d,(aKind>3.5?62.:94.)*uPlantFar);' : ''}
       float H=aPos.w*show, c=cos(aRnd.x), n=sin(aRnd.x);
       mat2 rot=mat2(c,n,-n,c);
       float wide=1.+smoothstep(10.,88.,d)*${isPlant ? '1.7' : '1.9'};
@@ -206,6 +213,12 @@ export function makeMeadow() {
     const i = new THREE.BufferGeometry(); i.setIndex(src.idx); return { o, i: i.index };
   };
   const gs = geos.map(share), ps = plants.map(share), mat = material(false), pmat = material(true), chunks = new Map(), stat = { total: 0, flowers: 0 };
+  // 꽃 여덟 종류의 모양을 하나로 이은 바탕(설정의 '꽃 묶어 그리기')
+  const allP = (() => {
+    const pos = [], t = [], c = [], sp = [], idx = []; let base = 0;
+    plants.forEach((p, k) => { const n = p.pos.length / 3; pos.push(...p.pos); t.push(...p.t); c.push(...p.c); for (let i = 0; i < n; i++) sp.push(k); for (const i of p.idx) idx.push(i + base); base += n; });
+    const s = share({ pos, t, c, idx }); s.o.aSp = new THREE.Float32BufferAttribute(sp, 1); return s;
+  })(), mmat = material(true, true);
   const build = (s, a, b, n, sphere, col) => {
     const g = new THREE.InstancedBufferGeometry(); for (const k in s.o) g.setAttribute(k, s.o[k]);
     if (col) g.setAttribute('aCol', col); g.setIndex(s.i); g.setAttribute('aPos', a); g.setAttribute('aRnd', b); g.instanceCount = n; g.boundingSphere = sphere; return g;
@@ -258,7 +271,11 @@ export function makeMeadow() {
     sortByRank(a.array, b.array); // 멀면 앞부분만 그려도 되게 남는 순위로 정렬
     yield;
     c.n = P.length / 4; c.g = gs.map(q => build(q, a, b, c.n, sphere)); c.mesh = new THREE.Mesh(c.g[0], mat); c.mesh.receiveShadow = true; group.add(c.mesh);
-    S.forEach((T, k) => { if (!T.p.length) return; const q = new THREE.Mesh(build(ps[k], inst(T.p, 4), inst(T.q, 4), T.p.length / 4, sphere, inst(T.c, 3)), pmat); q.receiveShadow = true; q.userData.far = k > 3 ? 62 : 94; group.add(q); c.pl.push(q); c.f = (c.f ?? 0) + T.p.length / 4; });
+    if (group.merge) {
+      // 꽃 묶어 그리기: 종류별 포기를 이어 붙이고 포기마다 종류 번호를 답니다. 칸의 꽃을 한 번에 그립니다
+      const p = [], q = [], col = [], kind = []; S.forEach((T, k) => { for (let i = 0; i < T.p.length; i++) p.push(T.p[i]); for (let i = 0; i < T.q.length; i++) q.push(T.q[i]); for (let i = 0; i < T.c.length; i++) col.push(T.c[i]); for (let i = 0; i < T.p.length / 4; i++) kind.push(k); });
+      if (kind.length) { const g = build(allP, inst(p, 4), inst(q, 4), kind.length, sphere, inst(col, 3)); g.setAttribute('aKind', inst(kind, 1)); const m = new THREE.Mesh(g, mmat); m.receiveShadow = true; m.userData.far = 94; group.add(m); c.pl.push(m); c.f = kind.length; }
+    } else S.forEach((T, k) => { if (!T.p.length) return; const q = new THREE.Mesh(build(ps[k], inst(T.p, 4), inst(T.q, 4), T.p.length / 4, sphere, inst(T.c, 3)), pmat); q.receiveShadow = true; q.userData.far = k > 3 ? 62 : 94; group.add(q); c.pl.push(q); c.f = (c.f ?? 0) + T.p.length / 4; });
     stat.total += c.n; stat.flowers += c.f ?? 0;
     return c;
   }
@@ -277,7 +294,7 @@ export function makeMeadow() {
       if (!job) { const [, i, j] = want.pop(); job = { key: i + ',' + j, run: plantChunk(i, j) }; }
       const r = job.run.next(); if (r.done) { chunks.set(job.key, r.value); job = null; k++; } else if (performance.now() > end) break;
     }
-    const A = group.amount, far = FAR * A.far;
+    const A = group.amount, far = FAR * A.far; plantFar.value = A.far;
     for (const c of chunks.values()) {
       if (!c.mesh) continue; const d = max(0, hypot(c.x - cam.x, c.z - cam.z) - CELL * 0.71);
       c.mesh.visible = d < far; for (const q of c.pl) q.visible = d < q.userData.far * A.far; if (!c.mesh.visible) continue;
@@ -293,6 +310,13 @@ export function makeMeadow() {
   group.amount = { n: 1, far: 1 };
   // 설정의 '중간 거리 풀' 자세히: 2마디 단계를 쓰지 않고 MID m까지 가까운 모양으로 그립니다
   group.midFull = false;
+  // 설정의 '꽃 묶어 그리기'. 바꾸면 심어 둔 칸을 모두 지우고 cam 둘레를 바로 다시 심습니다(만드는 방식이 달라서)
+  group.merge = false;
+  group.setMerge = (on, cam) => {
+    if (group.merge === on) return; group.merge = on; if (!chunks.size && !job) return;
+    for (const c of chunks.values()) drop(c); chunks.clear(); job = null; ox = oz = 1e9;
+    const t0 = performance.now(); while (group.lod(cam, 12) > 0 && performance.now() - t0 < 400);
+  };
   return group;
 }
 // 포기는 칸 안 아무 자리에서나 차례로 뽑혀 이미 뒤섞인 순서입니다. 정렬하지 않고 순번만 매깁니다(휴대폰에서 정렬이 한 프레임에 19ms 걸렸습니다)

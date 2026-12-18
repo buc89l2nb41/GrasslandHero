@@ -474,7 +474,7 @@ function applyLook() {
   if (water) { water.off = lookOf('refl') === 'off'; water.half = lookOf('refl') === 'half'; }
   if (CULL.on !== (opt.cull !== 'off')) { CULL.on = opt.cull !== 'off'; trees?.relod(); rocks?.relod(camera.position); }
   if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[lookOf('grass')]);
-  if (meadow) meadow.midFull = opt.grassMid === 'full';
+  if (meadow) { meadow.midFull = opt.grassMid === 'full'; meadow.setMerge(opt.flowerMerge !== 'off', camera.position); }
   if (rocks) rocks.setFull(opt.rock === 'full', camera.position);
   if (trees) { trees.near = lookOf('trees') === 'simple' ? 2 : 1; trees.relod(); }
   if (post) post.look(lookOf('fx'));
