@@ -1,7 +1,7 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
 import { U, SUN, LITE, shedTextures, texLimit, CULL } from './shared.js';
-import { Options, loadOptions, TEX, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
+import { Options, loadOptions, save, TEX, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
 import { gpuInfo, gpuHelp, gpuTitleNote } from './gpu.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
@@ -64,8 +64,8 @@ const stirAt = new THREE.Vector3(), stirDir = new THREE.Vector3();
 const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
 // 화질 설정: 그리는 해상도의 배율. 자동은 휴대폰 0.85, PC 1에서 시작해 버거우면 낮춥니다
-const opt = loadOptions(), QUAL = { high: 1, mid: 0.8, low: 0.6 }, AUTO_Q = LITE ? 0.85 : 1;
-const game = { title: true, loading: false, kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: QUAL[opt.q] ?? AUTO_Q, spawnT: 0, started: false, freeze: false };
+const opt = loadOptions(), QUAL = { high: 1, mid: 0.8, low: 0.6, low50: 0.5 };
+const game = { title: true, loading: false, kills: 0, king: null, done: false, stop: 0, hurt: 0, demo: false, time: 0, buffer: 0, quality: QUAL[opt.q] ?? 1, spawnT: 0, started: false, freeze: false };
 
 async function build() {
   const body = loadHeroBody(renderer).then(() => loadFolk(renderer)); body.catch(() => {}); // 다른 준비를 하는 동안 같이 받습니다
@@ -90,7 +90,7 @@ async function build() {
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
-  options.autoLook(tuned ? lookWords() : '처음 장면에서 재는 중');
+  options.bench = () => runBench();
   shots = SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s); near.tris = []; // 마을 첫 장면의 카메라 자리를 미리 골라 둡니다 (일하는 자리에 서 있는 사람들)
   game.ready = true; window.__ready?.(); markRun('play'); begin();
 }
@@ -101,7 +101,7 @@ function start() {
   build().catch(e => { console.error(e); $('load-text').textContent = '장면을 만들지 못했습니다: ' + e.message; window.__report?.('장면을 만들지 못했습니다: ' + e.message, e.stack); });
 }
 // 시작 메뉴에서 게임 시작을 누르면 그때부터 장면이 움직입니다 (마을 사람이 부르는 첫 장면도 이때 시작)
-function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); startProbe(); }
+function begin() { if (!game.title) return; game.title = false; $('load').classList.add('gone'); sound.wake(); last = due = performance.now(); requestAnimationFrame(loop); }
 // 그림자용 셰이더는 물체가 그림자 범위에 처음 들어올 때 만들어져 마을 입구에서 화면이 멈췄습니다. 준비 화면에서 그림자를 드리우는 물체를 화면 밖 것까지 한 번 그려 미리 만들어 둡니다(숨은 물체까지 켜면 그래픽 메모리가 넘쳐 오히려 끊깁니다)
 function warmShadows() {
   // 숨겨 둔 것(먼 마을 사람·풀·판석)과 화면 밖의 것도 불러오는 동안 한 번 그려 둡니다.
@@ -455,16 +455,12 @@ const gpu = gpuInfo(renderer, LITE); gpuTitleNote(gpu, $('gnote')); options.gpu(
 // 게임 중에 열면 세상을 멈춥니다
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
-  probe = null; // 재는 도중에 설정을 바꾸면 그만 잽니다(다음에 불러올 때 다시 잽니다)
-  game.quality = roof = QUAL[opt.q] ?? tuned?.q ?? AUTO_Q; cap = opt.fps === 'auto' ? (tuned?.cap ?? (LITE ? 60 : 0)) : +opt.fps || 0; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap; lookLv = tuned?.level ?? 0;
-  $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free'); applyLook(); if (post) resize(); options.autoLook(lookWords());
+  game.quality = QUAL[opt.q] ?? 1; cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps || 0; fps = cap || 60; game.cap = cap;
+  $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free'); applyLook(); if (post) resize();
 }
-// 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과.
-// 자동인 항목은 단계(lookLv)를 따릅니다. 0이 모두 켬이고, 효과가 큰 순서(강물 반사 → 그림자 → 풀·화면 효과 → 먼 나무)로 줄입니다. 직접 고른 항목은 그대로 둡니다
-const AUTO_SH = LITE ? 'mid' : 'high', LOOKS = [{}, { refl: 'half' }, { refl: 'off' }, { refl: 'off', shadow: 'down' }, { refl: 'off', shadow: 'down', grass: 'mid', fx: 'mid' }, { refl: 'off', shadow: 'low', grass: 'few', fx: 'low', trees: 'simple' }];
-const FULL = { refl: 'on', grass: 'many', trees: 'detail', fx: 'high' };
-let shadowEvery = LITE ? 2 : 1, lookLv = 0;
-function lookOf(k, lv = lookLv) { if (opt[k] !== 'auto') return opt[k]; const v = LOOKS[lv][k]; if (k === 'shadow') return v === 'down' ? (AUTO_SH === 'high' ? 'mid' : 'low') : v ?? AUTO_SH; return v ?? FULL[k]; }
+// 항목별 모습: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과. 설정 창에서 고른 값을 그대로 씁니다
+let shadowEvery = LITE ? 2 : 1;
+const lookOf = k => opt[k];
 function applyLook() {
   const sh = lookOf('shadow'), size = { high: 3072, mid: 1536, low: 1024, baked: LITE ? 2048 : 4096 }[sh], was = bakedOn;
   shadowEvery = { high: 1, mid: 2, low: 3 }[sh] ?? 1; sun.castShadow = sh !== 'off'; bakedOn = sh === 'baked'; if (was && !bakedOn) unbake();
@@ -518,50 +514,58 @@ function bakeShadows() {
 }
 // 실시간 그림자로 돌아갈 때: 용사 둘레 68m 상자와 원래 여유값
 function unbake() { bakeWant = false; Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 190 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; U.uShK.value.set(1, 1, 1, 1); }
-// 고른 자동 값을 사람이 읽는 말로 (설정 창에 보여 줍니다)
-function lookWords() {
-  const W = { refl: ['강물 반사', { on: '켬', half: '2장에 한 번', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음', baked: '구움', off: '끔' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
-  const parts = Object.keys(W).filter(k => opt[k] === 'auto').map(k => `${W[k][0]} ${W[k][1][lookOf(k)]}`);
-  if (opt.q === 'auto') parts.push(`화질 ${Math.round(game.quality * 100)}%`); if (opt.fps === 'auto' && cap) parts.push(`1초에 ${cap}장`); return parts.join(', ');
+// ---------- 내 기기에 맞추기 (설정 창 화질 옆의 단추) ----------
+// 실제 게임보다 무거운 시험 장면을 그려 보며 이 기기에 맞는 값을 골라 설정 칸에 적습니다. 게임 중에는 저절로 바꾸지 않습니다.
+// 시험 장면: 다리 둘레(강물 반사·마을·숲·풀이 한꺼번에 보이는 곳)를 위에서 한 바퀴 돌아보며, 연기와 물보라를 실제보다 훨씬 많이 띄웁니다.
+// 장마다 명령을 내기 시작해 그래픽카드가 다 그릴 때까지 기다린 시간을 잽니다. CPU와 그래픽카드가 겹쳐 일하는 몫을 빼지 않아 실제보다 짧게 나오지 않습니다.
+// 가장 좋은 값부터 한 단계씩 낮춰 1초에 60장이 넉넉히 되는 첫 단계를 고릅니다. 끝까지 안 되면 30장이 되는 가장 좋은 단계에 1초에 30장(그래도 안 되면 가장 낮은 단계에 24장)으로 정합니다
+const BENCH_AT = { x: 60, z: -5 }, MS60 = 15.5, MS30 = 31, BENCH_WARM = 14, BENCH_N = 36;
+const BENCH_WORD = { q: ['화질', { high: '높음', mid: '보통', low: '낮음', low50: '아주 낮음' }], refl: ['강물 반사', { on: '켬', half: '2장에 한 번', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
+const benchWords = o => Object.entries(BENCH_WORD).map(([k, [n, v]]) => `${n} ${v[o[k]]}`).join(', ') + (o.fps === '30' || o.fps === '24' ? `, 1초에 ${o.fps}장` : '');
+function benchSteps() {
+  const base = { q: LITE ? 'mid' : 'high', refl: 'on', shadow: LITE ? 'mid' : 'high', grass: 'many', trees: 'detail', fx: 'high' }, down = LITE ? 'low' : 'mid';
+  const last = { ...base, refl: 'off', shadow: 'low', grass: 'few', fx: 'low', trees: 'simple' };
+  return [base, { ...base, refl: 'half' }, { ...base, refl: 'off' }, { ...base, refl: 'off', shadow: down }, { ...base, refl: 'off', shadow: down, grass: 'mid', fx: 'mid' }, last, ...(LITE ? ['low', 'low50'] : ['mid', 'low', 'low50']).map(q => ({ ...last, q }))];
 }
-
-// ---------- 처음 장면(촌장과의 대화)을 보여 주는 동안 이 기기에 맞는 자동 값을 고릅니다 ----------
-// 실제로 그리는 장마다, 명령을 내기 시작해 그래픽 카드가 다 그릴 때까지의 시간을 잽니다. 화면 주사나 저전력 모드의 30장 제한과 상관없이 실제 부담만 잽니다.
-// CPU와 그래픽 카드가 겹쳐 일하는 몫을 빼지 않은 값이라 실제보다 짧게 나오지 않습니다(그래픽 카드가 느린 PC에서 '괜찮다'고 잘못 고르지 않게).
-// 모두 켬에서 시작해 1초에 60장이 될 때까지 한 단계씩 줄이고(대화 중에 화면이 조금씩 바뀝니다), 가장 낮은 단계로도 안 되면 30장이 되는 가장 높은 단계, 그래도 안 되면 해상도를 낮춥니다.
-// 결과는 기기에 기억해 두고 다음부터는 재지 않습니다(화면 크기·건물 설정이 바뀌거나 TUNE_V를 올리면 다시 잽니다). 게임 중 자동 조절은 그 뒤에도 남아 휴대폰이 뜨거워지면 더 낮춥니다
-// 기억할 때는 모니터 크기가 아니라 실제로 그리는 창 크기(가로 160, 세로 90 단위로 반올림)를 씁니다. 작은 창에서 잰 값을 전체 화면에서 그대로 쓰지 않게 합니다
-const TUNE_KEY = 'gh-tune', TUNE_V = 5, MS60 = 16.5, MS30 = 33, PROBE_N = 30;
-const tuneId = () => `${TUNE_V}|${Math.round(innerWidth / 160)}x${Math.round(innerHeight / 90)}@${devicePixelRatio}|${LITE ? 1 : 0}|${houseName(opt)}`;
-let tuned = (() => { try { const t = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null'); return t && t.id === tuneId() ? t : null; } catch { return null; } })();
-let probe = null; // 재는 중: { lv 단계, qi 해상도 순번, wait 남은 건너뛸 시간, s 잰 값들, log }
-const lookAutoAny = () => ['refl', 'shadow', 'grass', 'trees', 'fx'].some(k => opt[k] === 'auto');
-function startProbe() {
-  // 불러온 뒤 창 크기를 바꿨으면 기억해 둔 값은 다른 크기에서 잰 것이므로 다시 잽니다
-  if (tuned && tuned.id !== tuneId()) { tuned = null; applyOptions(); }
-  if (tuned || (!lookAutoAny() && opt.q !== 'auto' && opt.fps !== 'auto')) return;
-  probe = { lv: 0, qi: 0, wait: 1.5, s: [], log: [], stage: 'look', qs: opt.q === 'auto' ? [AUTO_Q, 0.7, QUAL.low] : [game.quality], last: lookAutoAny() ? LOOKS.length - 1 : 0 }; probeSet(); // 처음 1.5초는 셰이더·그림자 지도를 만드느라 느리므로 빼고 잽니다
-}
-function probeSet() { const P = probe; lookLv = P.lv; applyLook(); const q = P.qs[P.qi]; if (game.quality !== q) { game.quality = q; resize(); } P.s.length = 0; P.wait = max(P.wait, 0.4); }
-function probeStep(a, raw) {
-  const P = probe; if ((P.wait -= raw) > 0) return;
-  const gl = renderer.getContext(), px = probeStep.px ??= new Uint8Array(4), b = performance.now(); renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); P.s.push(performance.now() - a);
-  if (P.s.length < PROBE_N) return;
-  const ms = P.s.sort((x, y) => x - y)[Math.floor(PROBE_N * 0.75)]; P.log.push([P.lv, P.qs[P.qi], +ms.toFixed(1)]); // 느린 쪽(상위 4분의 1)을 기준으로 봅니다
-  if (P.stage === 'look') {
-    if (ms <= MS60) return probeEnd(LITE ? 60 : 0);
-    if (P.lv < P.last) { P.lv++; return probeSet(); }
-    const ok = P.log.find(([, , m]) => m <= MS30); if (ok) { P.lv = ok[0]; return probeEnd(30); }
-    P.stage = 'res';
-  } else if (ms <= MS30) return probeEnd(30);
-  if (P.qi < P.qs.length - 1) { P.qi++; return probeSet(); }
-  probeEnd(24);
-}
-function probeEnd(fpsCap) {
-  const P = probe; probe = null; tuned = { level: P.lv, q: P.qs[P.qi], id: tuneId(), log: P.log }; if (opt.fps === 'auto') tuned.cap = fpsCap;
-  try { localStorage.setItem(TUNE_KEY, JSON.stringify(tuned)); } catch { } applyOptions();
-  // 시작 화면 안내를 넘겼더라도, 내장 그래픽이라 낮춰야 했으면 한 번 더 짧게 알립니다
-  if (gpu.warn && !gpu.hidden && (tuned.level > 0 || tuned.cap || tuned.q < AUTO_Q)) note(gpu.soft ? '그래픽 가속이 꺼져 있어 화질을 낮췄습니다. 설정 창에서 켜는 법을 볼 수 있습니다' : '내장 그래픽이라 화질을 낮췄습니다. 설정 창에서 그래픽카드 바꾸는 법을 볼 수 있습니다', 7000);
+let benching = false;
+async function runBench() {
+  // 시작 화면에서는 아직 장면을 불러오지 않았습니다
+  if (!post || !game.ready) { options.box.querySelector('.bench-res').textContent = '게임을 시작한 뒤 설정 창에서 누를 수 있습니다.'; return; }
+  if (benching) return; benching = true;
+  const camKeep = { p: camera.position.clone(), q: camera.quaternion.clone() }, focusKeep = { ...focus }, yawKeep = cam.yaw, pauseKeep = game.pause;
+  game.pause = true; options.box.style.visibility = 'hidden';
+  const gl = renderer.getContext(), px = new Uint8Array(4), steps = benchSteps(), log = [], cy = floorY(BENCH_AT.x, BENCH_AT.z), at = new THREE.Vector3(BENCH_AT.x, cy, BENCH_AT.z), S = renderer.shadowMap;
+  const next = () => new Promise(r => requestAnimationFrame(r));
+  // 풀을 시험 자리에 먼저 심어 둡니다
+  { const t0 = performance.now(); while (meadow.lod(at, 12) > 0 && performance.now() - t0 < 2000); }
+  let pick = -1, ok30 = -1;
+  for (let i = 0; i < steps.length; i++) {
+    note(`이 기기에 맞는 값을 재는 중… ${i + 1} / ${steps.length}`, 60000);
+    Object.assign(opt, steps[i]); applyOptions();
+    // 첫 단계는 셰이더와 그림자 지도를 만드느라 느리므로 더 오래 건너뜁니다
+    const warm = i ? BENCH_WARM : BENCH_WARM * 3, ms = [];
+    for (let f = 0; f < warm + BENCH_N; f++) {
+      await next(); const t0 = performance.now(), a = (f - warm) / BENCH_N * PI * 2;
+      camera.position.set(at.x + cos(a) * 15, cy + 7, at.z + sin(a) * 15); camera.lookAt(at.x, cy + 0.5, at.z); camera.updateMatrixWorld();
+      focus.x = at.x; focus.y = cy; focus.z = at.z; cam.yaw = a; updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9);
+      meadow.lod(camera.position); trees.lod(camera.position); rocks.lod(camera.position); village.userData.lod(camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
+      // 연기와 물보라: 실제 게임보다 훨씬 많이
+      for (let k = 0; k < 12; k++) { const r = Math.random() * 9, b = Math.random() * PI * 2; parts.emit(at.x + cos(b) * r, cy + 0.3, at.z + sin(b) * r, k % 3 ? { kind: 1, col: [0.8, 0.82, 0.86], a: 0.32, size: 0.55, grow: 3, life: 3, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 } : { kind: 2, col: [0.82, 0.96, 1.05], a: 0.8, size: 0.05, life: 1.4, vy: 3, g: 9.8, drag: 0.2 }); }
+      parts.update(1 / 60);
+      S.autoUpdate = false; water.reflect(camera); S.needsUpdate = sun.castShadow && f % shadowEvery === 0; post.render(0, 0);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (f >= warm) ms.push(performance.now() - t0);
+    }
+    // 느린 쪽(상위 4분의 1)을 기준으로 봅니다
+    const m = ms.sort((x, y) => x - y)[Math.floor(ms.length * 0.75)]; log.push(+m.toFixed(1));
+    if (m <= MS60) { pick = i; break; }
+    if (ok30 < 0 && m <= MS30) ok30 = i;
+  }
+  const k = pick >= 0 ? pick : ok30 >= 0 ? ok30 : steps.length - 1;
+  Object.assign(opt, steps[k]); opt.fps = pick >= 0 ? 'auto' : ok30 >= 0 ? '30' : '24'; save(opt); applyOptions(); options.mark();
+  camera.position.copy(camKeep.p); camera.quaternion.copy(camKeep.q); camera.updateMatrixWorld(); Object.assign(focus, focusKeep); cam.yaw = yawKeep; game.pause = pauseKeep;
+  // 원래 자리의 풀을 다시 심고 한 장 그려 둡니다(시작 화면은 멈춰 있으므로)
+  { const t0 = performance.now(); while (meadow.lod(camera.position, 12) > 0 && performance.now() - t0 < 2000); } updateSun(); post.render(0, 0);
+  const words = benchWords(opt); options.benchRes(`${words} (시험 장면 한 장 ${log[k]}ms)`); options.box.style.visibility = ''; note(`이 기기에 맞췄습니다: ${words}`, 5000); benching = false;
 }
 let noteT = 0;
 function note(t, ms = 2800) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), ms); }
@@ -705,39 +709,20 @@ function frame(real) {
   if (bakeWant && bakedOn && game.ready) bakeShadows();
   game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = !bakedOn && sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
 }
-// cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다), shown 프레임 수 표시용 셈
-let last = 0, due = 0, slow = 0, winN = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps || 0, tick = 0, gaps = [], roof = game.quality, good = 0, bad = 0, shown = { n: 0, t: 0 };
+// cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, shown 프레임 수 표시용 셈
+let last = 0, due = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps || 0, shown = { n: 0, t: 0 };
 // 1초에 그릴 장수 '제한 없음': 화면 주사를 기다리지 않고 한 장을 다 그리면 바로 다음 장을 그립니다. 화면에는 주사율만큼만 보이지만, 프레임 수는 이 기기가 1초에 그려 낼 수 있는 장수입니다.
 // 탭이 가려지면 보통처럼 주사에 맞춰(가려진 동안은 멈춤) 그래픽카드를 쉬게 합니다
 const ticker = new MessageChannel(); ticker.port1.onmessage = () => loop(performance.now());
 const nextFrame = () => { if (opt.fps === 'free' && !document.hidden && !game.pause) ticker.port2.postMessage(0); else requestAnimationFrame(loop); };
 function loop(now) {
-  nextFrame(); gaps.push(now - tick); tick = now; if (gaps.length > 900) gaps.length = 0;
+  nextFrame();
   // 한도가 있으면 정해 둔 때가 된 주사에만 그립니다. 60Hz 화면에서 24장은 두 번·세 번 주사마다 번갈아 그려 평균 24장이 됩니다 (120Hz 휴대폰이 두 배로 그려 뜨거워지지 않게도 합니다)
   if (cap) { const step = 1000 / cap; if (now < due - 4) return; due = (now - due > step ? now : due) + step; }
-  const raw = (now - last) / 1000; last = now; if (game.pause) return; const t0 = performance.now(); frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05)); // 아이템 창이 열려 있으면 세상이 멈춥니다
-  if (probe) probeStep(t0, min(raw, 0.1)); // 처음 장면에서 자동 값을 고르는 동안에는 게임 중 자동 조절을 쉽니다
-  if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps; slow += min(raw, 0.2); winN++;
-  { const wf = winN / slow; if (slow > 3 || (slow > 1.5 && wf < 30)) { slow = 0; winN = 0; if (!probe) tune(wf); } } // 3초마다 맞추고, 1초에 30장도 안 되면 1.5초마다 맞춥니다. 그동안 그린 장수로 잽니다
+  // 아이템 창이 열려 있으면 세상이 멈춥니다
+  const raw = (now - last) / 1000; last = now; if (game.pause) return; frame(bag.on ? 1e-5 : clamp(raw, 0.001, 0.05));
+  if (raw < 0.2) fps = lerp(fps, 1 / max(raw, 0.001), 0.03); game.fps = fps;
   if (opt.show || opt.fps === 'free') { shown.n++; if (now - shown.t > 500) { $('fps').textContent = `${Math.round(shown.n * 1000 / (now - shown.t))} fps` + (cap ? ` / ${cap}` : opt.fps === 'free' ? ' (제한 없음)' : ''); shown.n = 0; shown.t = now; } }
-}
-// 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 그다음 자동인 항목(반사·그림자·풀·화면 효과·먼 나무)을 한 단계씩 줄이고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
-// 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
-// PC는 목표의 88%(60장 목표면 53장) 밑으로 두 번 잇달아 떨어지면 낮춥니다. 예전 70%(42장)로는 45~55장에서 끊겨 보여도 그대로였습니다
-// 목표의 절반도 안 되면(예: 60장 목표에 30장 미만) 해상도와 항목을 한꺼번에 낮춰 빨리 따라잡습니다
-// 자동 조절이 내릴 해상도의 최저. 설정의 기기에 맞춤은 내장·소프트웨어 그래픽에서 50%, 다른 기기는 60%
-const AUTO_LOW = gpu.weak || gpu.soft ? 0.5 : QUAL.low;
-function tune(f) {
-  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = opt.qmin === 'auto' ? AUTO_LOW : +opt.qmin / 100, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
-  const canQ = autoQ && q > low + 0.001, canLook = lookLv < LOOKS.length - 1 && lookAutoAny(), lookDown = () => { lookLv++; applyLook(); note(`자동 조절 중: ${lookWords()}`); };
-  if (f < goal * (LITE ? 0.85 : 0.88)) { good = 0; bad++; } else { bad = 0; good = f > goal * 0.95 ? good + 1 : 0; }
-  if (f < goal * 0.5 && (canQ || canLook)) { bad = 0; if (canQ) { roof = min(roof, q * 0.97); to = max(low, q * 0.75); } if (canLook) lookDown(); }
-  else if (bad >= 2 || f < goal * 0.6) { bad = 0; if (canQ) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (canLook) lookDown(); else if (autoF && cap !== 24) { next = cap === 30 ? 24 : 30; if (autoQ) roof = to = max(q, 0.8); } } // 1초에 그릴 장수를 줄이면 한 장에 쓸 시간이 늘어 화질을 조금 되돌립니다
-  else if (autoQ && good >= 4 && q < roof) { good = 0; to = min(roof, q * 1.06); }
-  gaps.length = 0;
-  if (next !== cap) { note(`자동 조절 중: 1초에 그릴 장수 ${cap || '최대'} → ${next}`); cap = next; fps = cap; due = performance.now(); }
-  else if (to !== q) note(`자동 조절 중: 화질(해상도) ${Math.round(q * 100)}% → ${Math.round(to * 100)}%`);
-  game.cap = cap; if (to !== q) { game.quality = to; resize(); } options.autoLook(lookWords());
 }
 // 휴대폰이 다른 앱을 쓰는 사이 그래픽 메모리를 거둬 가면 그림이 되살아나지 않으므로 새로 엽니다
 // 그림판이 끊기면 한 번만 다시 불러옵니다. 준비 중에 끊겼거나 다시 불러온 뒤 30분 안에 또 끊기면 메모리가 모자란 것이니, 되풀이하지 않고 화면에 알립니다
@@ -768,7 +753,7 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), gpu, get bake() { return { on: bakedOn, want: bakeWant }; }, bakeShadows, get probe() { return probe; }, get tuned() { return tuned; }, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
+window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, runBench, get benching() { return benching; }, gpu, get bake() { return { on: bakedOn, want: bakeWant }; }, bakeShadows, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
 // 지난번 실행이 불러오는 중이나 게임 중에 꺼졌으면(메모리가 모자라 휴대폰이 끈 것) 설정을 한 단계 낮추고 시작 화면에 알립니다
 {
   const crash = lastCrash(); clearRun();
