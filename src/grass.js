@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { U, COMMON, LITE, forget } from './shared.js';
 import { height, pathD, riverD, waterY, openness, mask, edge, fbm, noise, rng, smooth, HOUSES, TAU, sin, cos, sqrt, hypot, abs, max, min, floor, onBridge, onDock, trodden, lerp, clamp, paved, town } from './world.js';
 
-const CELL = 16, FAR = 118, PER_M2 = 24;
+const CELL = 16, FAR = 118, PER_M2 = 24, GRASS_NEAR = LITE ? 0 : 6, GRASS_MID = LITE ? 8 : 18;
 
 // 풀 한 포기: 한 뿌리에서 넓고 뾰족한 잎이 부채처럼 펼쳐집니다. 안쪽 잎은 길고 곧게, 바깥 잎은 짧고 비스듬하게
 // aT는 뿌리(0)에서 끝(1), aSide = 너비 방향 x·z, 접혀 올라간 높이, 잎마다 다른 밝기. broad 장은 가운데가 접힌 넓은 잎, thin 장은 가는 잎
@@ -198,7 +198,8 @@ const SPECIES = [
 
 export function makeMeadow() {
   const group = new THREE.Group(); group.name = 'meadow';
-  const geos = [tuft(10, 3, LITE ? 2 : 4, 5), tuft(10, 3, 1, 5)], plants = SPECIES.map(s => s.make());
+  // 잎 마디 수: 가까이(칸에서 가장 가까운 풀이 NEAR m 안) 4마디, MID m까지 2마디, 그 밖은 1마디. 휴대폰은 가까이도 2마디
+  const geos = [tuft(10, 3, LITE ? 2 : 4, 5), tuft(10, 3, 2, 5), tuft(10, 3, 1, 5)], plants = SPECIES.map(s => s.make());
   const share = src => {
     const o = { position: new THREE.Float32BufferAttribute(src.pos, 3), aT: new THREE.Float32BufferAttribute(src.t, 1) };
     if (src.side) o.aSide = new THREE.Float32BufferAttribute(src.side, 4); else o.aC = new THREE.Float32BufferAttribute(src.c, 4);
@@ -280,7 +281,8 @@ export function makeMeadow() {
     for (const c of chunks.values()) {
       if (!c.mesh) continue; const d = max(0, hypot(c.x - cam.x, c.z - cam.z) - CELL * 0.71);
       c.mesh.visible = d < far; for (const q of c.pl) q.visible = d < q.userData.far * A.far; if (!c.mesh.visible) continue;
-      const g = c.g[d < (LITE ? 8 : 18) ? 0 : 1];
+      // d는 칸에서 가장 가까운 풀까지 거리의 아래 한계라, d가 NEAR 이상이면 그 칸의 모든 풀이 NEAR m 밖에 있습니다
+      const g = c.g[d < GRASS_NEAR ? 0 : d < GRASS_MID ? 1 : 2];
       g.instanceCount = Math.ceil(c.n * A.n * min(1, lerp(1.1, 0.09, smooth(9, 66 * A.far, d)) + 0.02));
       if (c.mesh.geometry !== g) c.mesh.geometry = g;
     }
