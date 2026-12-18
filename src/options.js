@@ -1,5 +1,5 @@
 // 설정 창: 화질, 1초에 그릴 장수, 사람 텍스처, 건물, 그림자·강물 반사·풀·먼 나무·화면 효과, 프레임 수 표시. 이 기기에 저장해 둡니다(저장이 막힌 브라우저에서는 이번 실행 동안만)
-const KEY = 'gh-options', DEF = { q: 'auto', fps: 'auto', tex: 'auto', house: 'auto', refl: 'auto', shadow: 'auto', grass: 'auto', trees: 'auto', fx: 'auto', show: false };
+const KEY = 'gh-options', DEF = { q: 'auto', fps: 'auto', tex: 'auto', house: 'auto', refl: 'auto', shadow: 'auto', grass: 'auto', trees: 'auto', fx: 'auto', qmin: 'auto', rock: 'lod', grassMid: 'light', feet: 'on', show: false };
 // 사람 텍스처의 가장 큰 단계(한 변 픽셀)
 export const TEX = { high: 2048, mid: 1024, low: 512 };
 // 브라우저는 남은 메모리를 알려 주지 않으므로 기기 정보로 대략 가립니다.
@@ -39,6 +39,10 @@ const ROWS = [
   ['grass', '풀', [['auto', '자동'], ['many', '많이'], ['mid', '보통'], ['few', '적게']]],
   ['trees', '먼 나무', [['auto', '자동'], ['detail', '자세히'], ['simple', '단순하게']]],
   ['fx', '화면 효과', [['auto', '자동'], ['high', '모두'], ['mid', '햇살 줄기 끔'], ['low', '최소']]],
+  ['qmin', '자동 화질 최저', [['auto', '기기에 맞춤'], ['50', '50%'], ['60', '60%']]],
+  ['rock', '바위', [['lod', '멀면 거칠게'], ['full', '모두 촘촘하게']]],
+  ['grassMid', '중간 거리 풀', [['light', '가볍게'], ['full', '자세히']]],
+  ['feet', '발밑 그늘(구움)', [['on', '켬'], ['off', '끔']]],
   ['show', '프레임 수 표시', [[false, '끔'], [true, '켬']]],
 ];
 
@@ -49,7 +53,7 @@ export class Options {
     this.opt = opt; this.apply = apply; this.sound = sound; this.on = false; this.texNow = null;
     const box = this.box = document.createElement('div'); box.id = 'opts'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '설정');
     box.innerHTML = `<div class="win"><h3>설정</h3>${ROWS.map(([k, name, vals]) => `<div class="row"><span>${name}</span><div class="seg" data-k="${k}">${vals.map(([v, t]) => `<button type="button" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('')}
-      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>1초에 그릴 장수 제한 없음: 화면 주사를 기다리지 않고 쉬지 않고 그려, 이 기기가 1초에 몇 장까지 그릴 수 있는지 프레임 수로 보여 줍니다(화면에는 모니터 주사율만큼만 보입니다). 그래픽카드가 늘 최대로 일하니 확인할 때만 쓰세요.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.<br>건물: 자세히는 가까운 집만 원래 모양으로 그리고 먼 집은 단순하게 그립니다. 단순하게는 모든 집을 단순하게 지어 메모리를 덜 씁니다(가까이서는 돌담이 조금 거칠어 보입니다). 기기에 맞춤은 지금 이 기기에서 <b class="auto-house"></b>입니다. 게임을 시작할 때 정해집니다.<br>그림자·강물 반사·풀·먼 나무·화면 효과의 자동: 처음 장면(촌장과의 대화)을 보여 주는 동안 이 기기에서 그려 보며, 1초에 60장(안 되면 30장)이 되는 가장 좋은 값을 골라 기억합니다. 게임 중에 버거워지면 더 낮춥니다. 지금 값: <b class="auto-look">아직 재지 않음</b> <button type="button" class="retune">다시 재기</button><br>그림자 구움: 집·나무·바위의 그림자를 시작할 때 한 번만 그려 두고 다시 그리지 않아 가볍습니다. 용사·몬스터·마을 사람은 그림자를 드리우지 않습니다(그늘에는 들어갑니다).<br>직접 고를 때 효과가 큰 순서: 강물 반사, 그림자, 풀, 화면 효과, 먼 나무. 화면 효과 최소는 구석 그늘·빛 번짐·햇살 줄기를 모두 끕니다.</p><p class="gpu-line"><span>지금 쓰는 그래픽: <b class="gpu-name">알 수 없음</b></span><button type="button" class="gpu-how" hidden>바꾸는 법</button></p><p class="redo">사람 텍스처와 건물은 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
+      <p class="note">자동: 기기가 버거우면 화질을 먼저 낮추고, 그래도 버거우면 1초에 60 → 30 → 24장으로 낮춥니다. 바꿀 때는 화면 위에 알려 드립니다.<br>1초에 그릴 장수 제한 없음: 화면 주사를 기다리지 않고 쉬지 않고 그려, 이 기기가 1초에 몇 장까지 그릴 수 있는지 프레임 수로 보여 줍니다(화면에는 모니터 주사율만큼만 보입니다). 그래픽카드가 늘 최대로 일하니 확인할 때만 쓰세요.<br>사람 텍스처: 높음 2048, 보통 1024, 낮음 512픽셀. 낮출수록 메모리를 덜 씁니다. 기기에 맞춤은 지금 이 기기에서 <b class="auto-tex"></b>입니다. 게임을 시작할 때 정해집니다.<br>건물: 자세히는 가까운 집만 원래 모양으로 그리고 먼 집은 단순하게 그립니다. 단순하게는 모든 집을 단순하게 지어 메모리를 덜 씁니다(가까이서는 돌담이 조금 거칠어 보입니다). 기기에 맞춤은 지금 이 기기에서 <b class="auto-house"></b>입니다. 게임을 시작할 때 정해집니다.<br>그림자·강물 반사·풀·먼 나무·화면 효과의 자동: 처음 장면(촌장과의 대화)을 보여 주는 동안 이 기기에서 그려 보며, 1초에 60장(안 되면 30장)이 되는 가장 좋은 값을 골라 기억합니다. 게임 중에 버거워지면 더 낮춥니다. 지금 값: <b class="auto-look">아직 재지 않음</b> <button type="button" class="retune">다시 재기</button><br>그림자 구움: 집·나무·바위의 그림자를 시작할 때 한 번만 그려 두고 다시 그리지 않아 가볍습니다. 용사·몬스터·마을 사람은 그림자를 드리우지 않습니다(그늘에는 들어갑니다). 발밑 그늘(구움)을 켜면 가까운 몬스터와 마을 사람 발밑 땅을 조금 어둡게 합니다.<br>자동 화질 최저: 자동 조절이 해상도를 어디까지 내릴지 정합니다. 기기에 맞춤은 내장 그래픽에서 50%, 그 밖에는 60%입니다.<br>바위 멀면 거칠게: 먼 바위를 같은 모양의 거친 바위로 그려 가볍습니다. 중간 거리 풀 가볍게: 6~18m 풀의 잎 마디를 줄여 가볍습니다. 모습은 거의 같습니다.<br>직접 고를 때 효과가 큰 순서: 강물 반사, 그림자, 풀, 화면 효과, 먼 나무. 화면 효과 최소는 구석 그늘·빛 번짐·햇살 줄기를 모두 끕니다.</p><p class="gpu-line"><span>지금 쓰는 그래픽: <b class="gpu-name">알 수 없음</b></span><button type="button" class="gpu-how" hidden>바꾸는 법</button></p><p class="redo">사람 텍스처와 건물은 다시 불러와야 바뀝니다. <button type="button" class="reload">지금 다시 불러오기</button></p><button type="button" class="close"><kbd>Esc</kbd>닫기</button></div>`;
     box.querySelector('.auto-tex').textContent = NAMES[AUTO_TEX]; box.querySelector('.auto-house').textContent = AUTO_HOUSE === 'simple' ? '단순하게' : '자세히';
     box.addEventListener('pointerdown', e => e.stopPropagation());
     box.addEventListener('click', e => {

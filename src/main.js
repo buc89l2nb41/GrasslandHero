@@ -473,6 +473,8 @@ function applyLook() {
   if (bakedOn && (!was || resized)) bakeWant = true;
   if (water) water.off = lookOf('refl') === 'off';
   if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[lookOf('grass')]);
+  if (meadow) meadow.midFull = opt.grassMid === 'full';
+  if (rocks) rocks.setFull(opt.rock === 'full', camera.position);
   if (trees) { trees.near = lookOf('trees') === 'simple' ? 2 : 1; trees.relod(); }
   if (post) post.look(lookOf('fx'));
 }
@@ -486,7 +488,7 @@ const feetPick = [];
 // 구운 그림자일 때: 카메라에서 45m 안의 가까운 몬스터와 마을 사람 8명까지 발밑 그늘을 땅에 그립니다
 function feetShade() {
   const F = U.uFeet.value, cx = camera.position.x, cz = camera.position.z; feetPick.length = 0;
-  if (bakedOn) {
+  if (bakedOn && opt.feet !== 'off') {
     for (const m of monsters) { if (m.gone) continue; const d = hypot(m.pos.x - cx, m.pos.z - cz); if (d < 45) feetPick.push([d, m.pos.x, m.pos.z, m.r * 0.95, 0.38 * (1 - smooth(0.2, 1.4, m.y)) * (m.state === 'spawn' ? min(1, m.t / 0.45) : 1)]); }
     for (const o of folk.looks) { if (!o.root.visible) continue; const d = hypot(o.x - cx, o.z - cz); if (d < 45) feetPick.push([d, o.x, o.z, 0.42 * o.s, 0.34]); }
     feetPick.sort((a, b) => a[0] - b[0]);
@@ -722,10 +724,10 @@ function loop(now) {
 // 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
 // PC는 목표의 88%(60장 목표면 53장) 밑으로 두 번 잇달아 떨어지면 낮춥니다. 예전 70%(42장)로는 45~55장에서 끊겨 보여도 그대로였습니다
 // 목표의 절반도 안 되면(예: 60장 목표에 30장 미만) 해상도와 항목을 한꺼번에 낮춰 빨리 따라잡습니다
-// 내장·소프트웨어 그래픽은 자동 조절이 해상도를 50%까지 내립니다(다른 기기는 60%)
+// 자동 조절이 내릴 해상도의 최저. 설정의 기기에 맞춤은 내장·소프트웨어 그래픽에서 50%, 다른 기기는 60%
 const AUTO_LOW = gpu.weak || gpu.soft ? 0.5 : QUAL.low;
 function tune(f) {
-  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = AUTO_LOW, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
+  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = opt.qmin === 'auto' ? AUTO_LOW : +opt.qmin / 100, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
   const canQ = autoQ && q > low + 0.001, canLook = lookLv < LOOKS.length - 1 && lookAutoAny(), lookDown = () => { lookLv++; applyLook(); note(`자동 조절 중: ${lookWords()}`); };
   if (f < goal * (LITE ? 0.85 : 0.88)) { good = 0; bad++; } else { bad = 0; good = f > goal * 0.95 ? good + 1 : 0; }
   if (f < goal * 0.5 && (canQ || canLook)) { bad = 0; if (canQ) { roof = min(roof, q * 0.97); to = max(low, q * 0.75); } if (canLook) lookDown(); }

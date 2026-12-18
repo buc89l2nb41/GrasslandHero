@@ -228,8 +228,11 @@ export function makeRocks() {
   }
   // cam 둘레 거리로 단계를 나눕니다. k는 거리 배율(그림자를 구울 때 0을 주면 모두 가장 촘촘한 모양)
   let ox = 1e9, oz = 1e9;
+  // full: 설정의 '바위' 모두 촘촘하게. 켜면 한 번 모두 촘촘하게 나눠 두고 그 뒤로는 나누지 않습니다
+  group.full = false;
+  group.setFull = (on, cam) => { if (group.full === on) return; group.full = on; ox = 1e9; group.lod(cam, on ? 0 : 1); };
   group.lod = (cam, k = 1) => {
-    if (k === 1 && hypot(cam.x - ox, cam.z - oz) < 4) return; ox = k === 1 ? cam.x : 1e9; oz = k === 1 ? cam.z : 1e9;
+    if (k === 1 && (group.full || hypot(cam.x - ox, cam.z - oz) < 4)) return; ox = k === 1 ? cam.x : 1e9; oz = k === 1 ? cam.z : 1e9;
     for (const s of sets) {
       for (const m of s.meshes) m.count = 0;
       for (const r of s.rocks) { const d = hypot(r.x - cam.x, r.z - cam.z) * k; let lv = 0; while (lv < s.far.length && d > s.far[lv]) lv++; const m = s.meshes[lv], i = m.count++; m.setMatrixAt(i, r.m); m.setColorAt(i, r.c); m.geometry.attributes.aWy.array[i] = r.wy; }

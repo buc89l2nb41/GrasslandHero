@@ -282,7 +282,7 @@ export function makeMeadow() {
       if (!c.mesh) continue; const d = max(0, hypot(c.x - cam.x, c.z - cam.z) - CELL * 0.71);
       c.mesh.visible = d < far; for (const q of c.pl) q.visible = d < q.userData.far * A.far; if (!c.mesh.visible) continue;
       // d는 칸에서 가장 가까운 풀까지 거리의 아래 한계라, d가 NEAR 이상이면 그 칸의 모든 풀이 NEAR m 밖에 있습니다
-      const g = c.g[d < GRASS_NEAR ? 0 : d < GRASS_MID ? 1 : 2];
+      const g = c.g[d < (group.midFull ? GRASS_MID : GRASS_NEAR) ? 0 : d < GRASS_MID ? 1 : 2];
       g.instanceCount = Math.ceil(c.n * A.n * min(1, lerp(1.1, 0.09, smooth(9, 66 * A.far, d)) + 0.02));
       if (c.mesh.geometry !== g) c.mesh.geometry = g;
     }
@@ -291,6 +291,8 @@ export function makeMeadow() {
   group.userData = stat;
   // 설정의 '풀': n 포기 수 비율, far 보이는 거리 비율
   group.amount = { n: 1, far: 1 };
+  // 설정의 '중간 거리 풀' 자세히: 2마디 단계를 쓰지 않고 MID m까지 가까운 모양으로 그립니다
+  group.midFull = false;
   return group;
 }
 // 포기는 칸 안 아무 자리에서나 차례로 뽑혀 이미 뒤섞인 순서입니다. 정렬하지 않고 순번만 매깁니다(휴대폰에서 정렬이 한 프레임에 19ms 걸렸습니다)
