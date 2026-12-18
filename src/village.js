@@ -87,7 +87,8 @@ class Kit {
     const g = tidy(geo); g.computeBoundingBox();
     // 조각 자신의 좌표를 긴 쪽이 x가 되게 적어 둡니다. 조각마다 무늬가 겹치지 않게 조금씩 밉니다. 거친 조각도 같은 값을 써서 멀리서 봐도 무늬와 색이 같습니다
     const b = g.boundingBox, s = [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z], o = [0, 1, 2].sort((i, j) => s[j] - s[i]), q = this.R(), mid = b.getCenter(new V3()).toArray(), box = geo.type === 'BoxGeometry';
-    const c = new THREE.Color(color).multiplyScalar(1 + (this.R() - 0.5) * 2 * vary), lo = this.lo ? coarse(g, b) : null;
+    // exact: 돌다리처럼 돌 사이로 아래가 비치는 곳은 거칠게 만들면 틈이 벌어지므로 원래 조각을 씁니다
+    const c = new THREE.Color(color).multiplyScalar(1 + (this.R() - 0.5) * 2 * vary), lo = this.lo ? (this.exact ? g : coarse(g, b)) : null;
     const finish = g => {
       const p = g.attributes.position.array, l = new Float32Array(p.length), z = new Float32Array(p.length / 3 * 4);
       for (let i = 0, j = 0; i < p.length; i += 3, j += 4) { for (let a = 0; a < 3; a++) { l[i + a] = p[i + o[a]] - mid[o[a]]; z[j + a] = box || a === 0 ? s[o[a]] / 2 : 50; } z[j + 3] = q; } // 둥근 조각은 양 끝만 닳습니다
@@ -137,7 +138,7 @@ function bridge(k) {
   const arch = (c, r, hgt) => { for (let i = 0; i <= 14; i++) { const a = i / 14 * PI; sh.lineTo(c + cos(a) * r, -0.55 + sin(a) * hgt); } };
   for (const c of [6.3, 0, -6.3]) { sh.lineTo(c + 2.6, -2.2); arch(c, 2.6, c ? 1.5 : 1.85); sh.lineTo(c - 2.6, -2.2); }
   k.add(new THREE.ExtrudeGeometry(sh, { depth: W * 2, bevelEnabled: false }).translate(0, 0, -W), 0x9b917f, 0, 0, 0, 0, -PI / 2, 0, 0.02, DRESSED);
-  stoneBridge(k, { L, W, deck: y, face }); for (const s of [-1, 1]) for (const z of [-L, L]) lantern(k, s * W, y(z) + 1.02, z);
+  k.exact = true; stoneBridge(k, { L, W, deck: y, face }); k.exact = false; for (const s of [-1, 1]) for (const z of [-L, L]) lantern(k, s * W, y(z) + 1.02, z);
 }
 const LAMPS = []; // 주위를 비추는 불빛 자리. power 밝기, fire 모닥불
 function lantern(k, x, y, z) {
