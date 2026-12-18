@@ -57,6 +57,8 @@ export const U = {
   uTime: { value: 0 },
   uSun: { value: SUN },
   uHero: { value: new THREE.Vector3() },
+  // 그림자 범위가 기본(가로 68m, 깊이 180m)과 다를 때 번짐을 맞추는 배율: x 찾는 반경, y 번짐 폭, z 깊이 여유, w 기울기 여유. 실시간 그림자는 모두 1
+  uShK: { value: new THREE.Vector4(1, 1, 1, 1) },
   // 물을 그리기 전에 떠 둔 뒤 풍경의 거리(water.js). 불과 연기가 닿는 곳에서 스며들게 합니다. uSoft는 본 화면을 그릴 때만 1
   uUnderZ: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Vector4() }, uSoft: { value: 0 },
   uFire: { value: new THREE.Vector3(0, -99, 0) }, uFireCol: { value: new THREE.Vector3() }, // 지금 가장 센 불빛 하나. 연기, 먼지, 물이 이 빛을 받습니다
@@ -77,7 +79,7 @@ float web(float n,float w){ return max(0.,1.-abs(n-.5)/w); }
 export const COMMON = /* glsl */`
 #ifndef MEADOW_COMMON
 #define MEADOW_COMMON
-uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSun; uniform vec3 uHero;
+uniform sampler2D uNoise; uniform float uTime; uniform vec3 uSun; uniform vec3 uHero; uniform vec4 uShK;
 float cloudShade(vec2 p){
   float n=texture2D(uNoise,p*.0031+vec2(uTime*.0021,uTime*.0012)).r*.72+texture2D(uNoise,p*.0083+vec2(uTime*.003,0.)).g*.28;
   return smoothstep(.47,.6,n);
@@ -114,12 +116,16 @@ vec3 meadow(vec2 p){
   const from = C.shadowmap_pars_fragment.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'), to = C.shadowmap_pars_fragment.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )');
   if (dir < 0 || from < 0 || to < from) throw new Error('빛 셰이더를 고칠 자리를 찾지 못했습니다');
   swap('shadowmap_pars_fragment', C.shadowmap_pars_fragment.slice(from, to), /* glsl */`#elif defined( SHADOWMAP_TYPE_PCF_SOFT )
+			// K: 그림자 범위 크기에 맞춘 배율(uShK). 값을 받지 못한 재질은 기본 1
+			vec4 K=uShK.x>0.?uShK:vec4(1.);
 			vec2 texel=1./shadowMapSize; vec3 sdx=dFdx(shadowCoord.xyz),sdy=dFdy(shadowCoord.xyz); float sdet=sdx.x*sdy.y-sdx.y*sdy.x;
-			vec2 slope=abs(sdet)<1e-12?vec2(0.):vec2(sdy.y*sdx.z-sdx.y*sdy.z,sdx.x*sdy.z-sdy.x*sdx.z)/sdet; slope*=min(1.,.6/max(length(slope),1e-4)); shadowCoord.z-=.0001; // 굽은 면이 스스로를 가려 점무늬가 생기지 않게
+			// 굽은 면이 스스로를 가려 점무늬가 생기지 않게
+			vec2 slope=abs(sdet)<1e-12?vec2(0.):vec2(sdy.y*sdx.z-sdx.y*sdy.z,sdx.x*sdy.z-sdy.x*sdx.z)/sdet; slope*=min(1.,.6/max(length(slope),1e-4)); shadowCoord.z-=.0001*K.z;
 			float turn=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.283,sum=0.,num=0.;
-			for(int i=0;i<6;i++){ float a=turn+float(i)*2.4; vec2 o=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/6.)*.0048; float z=unpackRGBAToDepth(textureLod(shadowMap,shadowCoord.xy+o,0.)); if(z<shadowCoord.z+dot(slope,o)-.0003-length(o)*.05){sum+=z;num+=1.;} }
-			{ float wide=num>.5?clamp((shadowCoord.z-sum/num)*.115,texel.x*1.5,.0048):texel.x*1.5; shadow=0.; // 못 찾아도 좁게 한 번 더 봐서 짧은 그림자를 놓치지 않습니다
-				for(int i=0;i<10;i++){ float a=turn+float(i)*2.4; vec2 o=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/10.)*wide; shadow+=step(shadowCoord.z+dot(slope,o)-length(o)*.05,unpackRGBAToDepth(textureLod(shadowMap,shadowCoord.xy+o,0.))); } shadow*=.1; }
+			for(int i=0;i<6;i++){ float a=turn+float(i)*2.4; vec2 o=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/6.)*.0048*K.x; float z=unpackRGBAToDepth(textureLod(shadowMap,shadowCoord.xy+o,0.)); if(z<shadowCoord.z+dot(slope,o)-.0003*K.z-length(o)*.05*K.w){sum+=z;num+=1.;} }
+			// 못 찾아도 좁게 한 번 더 봐서 짧은 그림자를 놓치지 않습니다
+			{ float wide=num>.5?clamp((shadowCoord.z-sum/num)*.115*K.y,texel.x*1.5,.0048*K.x):texel.x*1.5; shadow=0.;
+				for(int i=0;i<10;i++){ float a=turn+float(i)*2.4; vec2 o=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/10.)*wide; shadow+=step(shadowCoord.z+dot(slope,o)-length(o)*.05*K.w,unpackRGBAToDepth(textureLod(shadowMap,shadowCoord.xy+o,0.))); } shadow*=.1; }
 
 		`);
 }

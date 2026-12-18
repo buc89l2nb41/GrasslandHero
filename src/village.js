@@ -299,6 +299,6 @@ export function makeVillage(detail = 'high') {
   group.add(ax.mesh(mat));
   // 거리에 따라 원래 조각과 거친 조각 중 하나만 보입니다. far: 덩어리 겉면에서 이만큼 넘게 떨어지면 거친 조각
   const lods = MODE.lods, c = new V3(), lod = (p, far = LOD_FAR) => { for (const L of lods) { const S = L.hi.geometry.boundingSphere, near = c.copy(S.center).applyMatrix4(L.hi.matrixWorld).distanceTo(p) - S.radius < far; if (L.hi.visible !== near) { L.hi.visible = near; L.lo.visible = !near; } } };
-  group.userData = { wheel, flag: flag.update, smoke, lamps: LAMPS, vats, fountain: new V3(0, height(0, PLAZA.z) + 3, PLAZA.z), lod, lods };
+  group.userData = { wheel, flag: flag.update, flagMesh: flag.mesh, smoke, lamps: LAMPS, vats, fountain: new V3(0, height(0, PLAZA.z) + 3, PLAZA.z), lod, lods };
   return group;
 }

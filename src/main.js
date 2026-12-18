@@ -59,7 +59,7 @@ sun.castShadow = true; Object.assign(sun.shadow.camera, { left: -34, right: 34, 
 const SM = LITE ? 1536 : 3072; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; sun.shadow.radius = 2.5;
 scene.add(sun, sun.target, hemi);
 
-let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving, vats;
+let old, chief, dyer, loot, shop, quests, escort, magic, hero, meadow, water, village, folk, parts, trail, rings, flyers, post, pollen, sky, mountains, trees, pebbles, paving, vats, rocks;
 const stirAt = new THREE.Vector3(), stirDir = new THREE.Vector3();
 const monsters = [], input = { x: 0, z: 0, block: false }, keys = new Set();
 const cam = { yaw: PI + 0.10, pitch: 0.2, dist: 5.6, shake: 0, idle: 9, at: new THREE.Vector3(), fov: 52, punch: 0, t: 0, k: new THREE.Vector3(), kv: new THREE.Vector3() };
@@ -73,7 +73,7 @@ async function build() {
   await say('하늘에 구름을 띄우는 중'); sky = makeSky(bakeClouds(renderer)); mountains = makeMountains(); scene.add(sky, mountains);
   const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(); es.add(new THREE.Mesh(sky.geometry, sky.material), new THREE.Mesh(new THREE.CircleGeometry(800, 24).rotateX(-PI / 2).translate(0, -8, 0), new THREE.MeshBasicMaterial({ color: 0x6f8a45 })));
   scene.environment = pm.fromScene(es, 0.02, 0.1, 1000).texture; scene.environmentIntensity = 0.5;
-  await say('땅과 강을 빚는 중'); pebbles = makePebbles(); const ground = makeGround(); paving = ground.userData.paving; scene.add(ground, paving, makeRocks(), pebbles);
+  await say('땅과 강을 빚는 중'); pebbles = makePebbles(); const ground = makeGround(); paving = ground.userData.paving; rocks = makeRocks(); scene.add(ground, paving, rocks, pebbles);
   await say('나무를 심는 중'); trees = makeTrees(); scene.add(trees);
   await say('마을을 짓는 중'); village = makeVillage(houseName(opt)); vats = makeVats(village.userData.vats); scene.add(village, vats);
   meadow = makeMeadow(); scene.add(meadow); await body; hero = new Hero(scene); if (!new URLSearchParams(location.search).has('compare')) wakeAt(campNear(0, -37)); // 다리 건너 초원의 야영지에서 시작합니다. 뒤로 마을 쪽 길과 탑이 보입니다
@@ -466,17 +466,47 @@ const FULL = { refl: 'on', grass: 'many', trees: 'detail', fx: 'high' };
 let shadowEvery = LITE ? 2 : 1, lookLv = 0;
 function lookOf(k, lv = lookLv) { if (opt[k] !== 'auto') return opt[k]; const v = LOOKS[lv][k]; if (k === 'shadow') return v === 'down' ? (AUTO_SH === 'high' ? 'mid' : 'low') : v ?? AUTO_SH; return v ?? FULL[k]; }
 function applyLook() {
-  const sh = lookOf('shadow'), size = { high: 3072, mid: 1536, low: 1024 }[sh];
-  shadowEvery = { high: 1, mid: 2, low: 3 }[sh] ?? 1; sun.castShadow = sh !== 'off';
-  if (size && sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  const sh = lookOf('shadow'), size = { high: 3072, mid: 1536, low: 1024, baked: LITE ? 2048 : 4096 }[sh], was = bakedOn;
+  shadowEvery = { high: 1, mid: 2, low: 3 }[sh] ?? 1; sun.castShadow = sh !== 'off'; bakedOn = sh === 'baked'; if (was && !bakedOn) unbake();
+  const resized = size && sun.shadow.mapSize.x !== size; if (resized) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  // 구움으로 바뀌었거나 그림자 지도를 새로 만들었을 때만 다시 굽습니다(처음 장면에서 다른 항목을 잴 때마다 굽지 않게)
+  if (bakedOn && (!was || resized)) bakeWant = true;
   if (water) water.off = lookOf('refl') === 'off';
   if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[lookOf('grass')]);
   if (trees) { trees.near = lookOf('trees') === 'simple' ? 2 : 1; trees.relod(); }
   if (post) post.look(lookOf('fx'));
 }
+// ---------- 구운 그림자 (설정의 그림자 '구움') ----------
+// 마을과 둘레 들판(가로세로 340m)의 그림자를 해 쪽에서 한 번만 그려 두고, 그 뒤로는 다시 그리지 않습니다. 해가 움직이지 않으므로 어긋나지 않습니다.
+// 그림자를 드리우는 것은 집·나무·바위·자갈·염색 통뿐입니다. 사람·몬스터와 움직이는 물레방아·깃발은 빼서 멈춘 그림자가 남지 않게 합니다.
+// 굽는 동안에는 먼 나무와 먼 집도 가까운 모양으로 바꿔 그리고, 끝나면 되돌립니다. 범위 밖은 그림자가 없습니다(실시간 그림자도 용사 둘레 68m만 그립니다)
+const BAKE = { x0: -90, x1: 250, z0: -210, z1: 130, y0: -25, y1: 65 };
+let bakedOn = false, bakeWant = false;
+function bakeShadows() {
+  bakeWant = false; const B = BAKE, c = sun.shadow.camera, mid = new THREE.Vector3((B.x0 + B.x1) / 2, 0, (B.z0 + B.z1) / 2);
+  sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(SUN, 400); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
+  // 범위 상자의 꼭짓점 8개를 해에서 본 자리로 옮겨, 꼭 맞는 그림자 상자를 정합니다
+  c.position.copy(sun.position); c.lookAt(mid); c.updateMatrixWorld();
+  const inv = c.matrixWorld.clone().invert(), p = new THREE.Vector3(), lo = new THREE.Vector3(1e9, 1e9, 1e9), hi = new THREE.Vector3(-1e9, -1e9, -1e9);
+  for (const x of [B.x0, B.x1]) for (const y of [B.y0, B.y1]) for (const z of [B.z0, B.z1]) { p.set(x, y, z).applyMatrix4(inv); lo.min(p); hi.max(p); }
+  Object.assign(c, { left: lo.x, right: hi.x, bottom: lo.y, top: hi.y, near: max(0.5, -hi.z - 5), far: -lo.z + 5 }); c.updateProjectionMatrix();
+  // 그림자 상자가 커진 만큼 번짐과 여유를 미터 기준으로 같게 맞춥니다(shared.js의 uShK)
+  const W = (hi.x - lo.x + hi.y - lo.y) / 2, R = c.far - c.near; U.uShK.value.set(68 / W, (R / 180) * (68 / W), 180 / R, (W / 68) * (180 / R)); sun.shadow.bias = -0.0012 * 180 / R; sun.shadow.normalBias = 0.12;
+  const keepNear = trees.near; trees.near = 1e-6; trees.relod(); trees.lod(mid); village.userData.lod(mid, 1e9);
+  for (const m of pebbles.children) { m.visible = true; m.castShadow = true; }
+  const keep = new Set([trees, village, vats, pebbles, rocks]), moving = new Set([village.userData.wheel, village.userData.flagMesh]), off = [];
+  const still = o => { for (let q = o; q; q = q.parent) { if (moving.has(q)) return false; if (keep.has(q)) return true; } return false; };
+  // 물체만 끕니다(해도 castShadow를 갖고 있어 같이 끄면 그림자를 아예 그리지 않습니다)
+  scene.traverse(o => { if (o.isMesh && o.castShadow && !still(o)) { off.push(o); o.castShadow = false; } });
+  // 그림자 지도만 필요하므로 화면은 1×1 크기로 한 번 그립니다
+  const S = renderer.shadowMap, rt = bakeShadows.rt ??= new THREE.WebGLRenderTarget(1, 1); S.needsUpdate = true; renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); S.needsUpdate = false;
+  for (const o of off) o.castShadow = true; trees.near = keepNear; trees.relod();
+}
+// 실시간 그림자로 돌아갈 때: 용사 둘레 68m 상자와 원래 여유값
+function unbake() { bakeWant = false; Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 190 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; U.uShK.value.set(1, 1, 1, 1); }
 // 고른 자동 값을 사람이 읽는 말로 (설정 창에 보여 줍니다)
 function lookWords() {
-  const W = { refl: ['강물 반사', { on: '켬', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음', off: '끔' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
+  const W = { refl: ['강물 반사', { on: '켬', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음', baked: '구움', off: '끔' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
   const parts = Object.keys(W).filter(k => opt[k] === 'auto').map(k => `${W[k][0]} ${W[k][1][lookOf(k)]}`);
   if (opt.q === 'auto') parts.push(`화질 ${Math.round(game.quality * 100)}%`); if (opt.fps === 'auto' && cap) parts.push(`1초에 ${cap}장`); return parts.join(', ');
 }
@@ -616,6 +646,8 @@ function updateCamera(dt) {
 }
 const lu = new THREE.Vector3(), lv = new THREE.Vector3(), c3 = new THREE.Vector3(); lu.set(0, 1, 0).cross(SUN).normalize(); lv.copy(SUN).cross(lu);
 function updateSun() { // 그림자 칸에 맞춰 움직여 떨림을 막습니다.
+  // 구운 그림자는 해 자리를 굽던 때 그대로 둡니다
+  if (bakedOn) return;
   c3.set(focus.x + (game.scene && !game.scene.intro ? 0 : sin(cam.yaw) * 13), focus.y, focus.z + (game.scene && !game.scene.intro ? 0 : cos(cam.yaw) * 13)); const q = 68 / SM; for (const a of [lu, lv]) { const d = c3.dot(a); c3.addScaledVector(a, Math.round(d / q) * q - d); }
   sun.target.position.copy(c3); sun.position.copy(c3).addScaledVector(SUN, 90); sun.target.updateMatrixWorld();
 }
@@ -656,7 +688,8 @@ function frame(real) {
     const w = village.userData.wheel.position, wy = w.y - 1.45; if (hypot(w.x - focus.x, w.z - focus.z) < 60) for (let i = 0; i < 4; i++) { const a = Math.random() * PI, r = 2.1; parts.emit(w.x + (Math.random() - 0.5) * 1.1, w.y + sin(a) * r, w.z + cos(a) * r, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.8, size: 0.03 + 0.03 * Math.random(), life: 1.4, vz: -cos(a) * 0.4, g: 9.8, drag: 0.2, wet: wy }); } } // 물레방아: 올라간 물받이에서 물방울이 떨어집니다(연기처럼 보이는 김은 쓰지 않음)
   updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); village.userData.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
   // 그림자 지도는 shadowEvery 장에 한 번 새로 그립니다(1초에 30장 이하로 그릴 때는 2장 간격도 매번으로). 반사를 그릴 때는 새로 그리지 않습니다
-  game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
+  if (bakeWant && bakedOn && game.ready) bakeShadows();
+  game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = !bakedOn && sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
 }
 // cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, gaps 화면 주사 간격(ms)들, roof 버거웠던 화질 (다시 올리지 않습니다), shown 프레임 수 표시용 셈
 let last = 0, due = 0, slow = 0, winN = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps, tick = 0, gaps = [], roof = game.quality, good = 0, bad = 0, shown = { n: 0, t: 0 };
@@ -715,7 +748,7 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), gpu, get probe() { return probe; }, get tuned() { return tuned; }, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
+window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), gpu, get bake() { return { on: bakedOn, want: bakeWant }; }, bakeShadows, get probe() { return probe; }, get tuned() { return tuned; }, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
 // 지난번 실행이 불러오는 중이나 게임 중에 꺼졌으면(메모리가 모자라 휴대폰이 끈 것) 설정을 한 단계 낮추고 시작 화면에 알립니다
 {
   const crash = lastCrash(); clearRun();
