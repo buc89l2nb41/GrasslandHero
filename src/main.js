@@ -454,7 +454,7 @@ function openOptions() { if (options.on || game.title || !game.ready) return; co
 function applyOptions() {
   probe = null; // 재는 도중에 설정을 바꾸면 그만 잽니다(다음에 불러올 때 다시 잽니다)
   game.quality = roof = QUAL[opt.q] ?? tuned?.q ?? AUTO_Q; cap = opt.fps === 'auto' ? (tuned?.cap ?? (LITE ? 60 : 0)) : +opt.fps; fps = cap || 60; good = bad = 0; gaps.length = 0; game.cap = cap; lookLv = tuned?.level ?? 0;
-  $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize(); if (tuned) options.autoLook(lookWords());
+  $('fps').classList.toggle('on', !!opt.show); applyLook(); if (post) resize(); options.autoLook(lookWords());
 }
 // 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과.
 // 자동인 항목은 단계(lookLv)를 따릅니다. 0이 모두 켬이고, 효과가 큰 순서(강물 반사 → 그림자 → 풀·화면 효과 → 먼 나무)로 줄입니다. 직접 고른 항목은 그대로 둡니다
@@ -483,12 +483,15 @@ function lookWords() {
 // CPU와 그래픽 카드가 겹쳐 일하는 몫을 빼지 않은 값이라 실제보다 짧게 나오지 않습니다(그래픽 카드가 느린 PC에서 '괜찮다'고 잘못 고르지 않게).
 // 모두 켬에서 시작해 1초에 60장이 될 때까지 한 단계씩 줄이고(대화 중에 화면이 조금씩 바뀝니다), 가장 낮은 단계로도 안 되면 30장이 되는 가장 높은 단계, 그래도 안 되면 해상도를 낮춥니다.
 // 결과는 기기에 기억해 두고 다음부터는 재지 않습니다(화면 크기·건물 설정이 바뀌거나 TUNE_V를 올리면 다시 잽니다). 게임 중 자동 조절은 그 뒤에도 남아 휴대폰이 뜨거워지면 더 낮춥니다
-const TUNE_KEY = 'gh-tune', TUNE_V = 3, MS60 = 16.5, MS30 = 33, PROBE_N = 30;
-const tuneId = () => `${TUNE_V}|${screen.width}x${screen.height}@${devicePixelRatio}|${LITE ? 1 : 0}|${houseName(opt)}`;
+// 기억할 때는 모니터 크기가 아니라 실제로 그리는 창 크기(가로 160, 세로 90 단위로 반올림)를 씁니다. 작은 창에서 잰 값을 전체 화면에서 그대로 쓰지 않게 합니다
+const TUNE_KEY = 'gh-tune', TUNE_V = 4, MS60 = 16.5, MS30 = 33, PROBE_N = 30;
+const tuneId = () => `${TUNE_V}|${Math.round(innerWidth / 160)}x${Math.round(innerHeight / 90)}@${devicePixelRatio}|${LITE ? 1 : 0}|${houseName(opt)}`;
 let tuned = (() => { try { const t = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null'); return t && t.id === tuneId() ? t : null; } catch { return null; } })();
 let probe = null; // 재는 중: { lv 단계, qi 해상도 순번, wait 남은 건너뛸 시간, s 잰 값들, log }
 const lookAutoAny = () => ['refl', 'shadow', 'grass', 'trees', 'fx'].some(k => opt[k] === 'auto');
 function startProbe() {
+  // 불러온 뒤 창 크기를 바꿨으면 기억해 둔 값은 다른 크기에서 잰 것이므로 다시 잽니다
+  if (tuned && tuned.id !== tuneId()) { tuned = null; applyOptions(); }
   if (tuned || (!lookAutoAny() && opt.q !== 'auto' && opt.fps !== 'auto')) return;
   probe = { lv: 0, qi: 0, wait: 1.5, s: [], log: [], stage: 'look', qs: opt.q === 'auto' ? [AUTO_Q, 0.7, QUAL.low] : [game.quality], last: lookAutoAny() ? LOOKS.length - 1 : 0 }; probeSet(); // 처음 1.5초는 셰이더·그림자 지도를 만드느라 느리므로 빼고 잽니다
 }
@@ -664,18 +667,19 @@ function loop(now) {
 }
 // 3초마다 맞춥니다. 화질이 자동이면 해상도를 먼저 낮추고, 그다음 자동인 항목(반사·그림자·풀·화면 효과·먼 나무)을 한 단계씩 줄이고, 장수가 자동이면 가장 낮은 화질로도 버거울 때 60 → 30 → 24장으로 낮춥니다.
 // 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
+// PC는 목표의 88%(60장 목표면 53장) 밑으로 두 번 잇달아 떨어지면 낮춥니다. 예전 70%(42장)로는 45~55장에서 끊겨 보여도 그대로였습니다
 // 목표의 절반도 안 되면(예: 60장 목표에 30장 미만) 해상도와 항목을 한꺼번에 낮춰 빨리 따라잡습니다
 function tune(f) {
   const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = QUAL.low, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
   const canQ = autoQ && q > low + 0.001, canLook = lookLv < LOOKS.length - 1 && lookAutoAny(), lookDown = () => { lookLv++; applyLook(); note(`자동 조절 중: ${lookWords()}`); };
-  if (f < goal * (LITE ? 0.85 : 0.7)) { good = 0; bad++; } else { bad = 0; good = f > goal * 0.95 ? good + 1 : 0; }
+  if (f < goal * (LITE ? 0.85 : 0.88)) { good = 0; bad++; } else { bad = 0; good = f > goal * 0.95 ? good + 1 : 0; }
   if (f < goal * 0.5 && (canQ || canLook)) { bad = 0; if (canQ) { roof = min(roof, q * 0.97); to = max(low, q * 0.75); } if (canLook) lookDown(); }
   else if (bad >= 2 || f < goal * 0.6) { bad = 0; if (canQ) { roof = min(roof, q * 0.97); to = max(low, q * 0.86); } else if (canLook) lookDown(); else if (autoF && cap !== 24) { next = cap === 30 ? 24 : 30; if (autoQ) roof = to = max(q, 0.8); } } // 1초에 그릴 장수를 줄이면 한 장에 쓸 시간이 늘어 화질을 조금 되돌립니다
   else if (autoQ && good >= 4 && q < roof) { good = 0; to = min(roof, q * 1.06); }
   gaps.length = 0;
   if (next !== cap) { note(`자동 조절 중: 1초에 그릴 장수 ${cap || '최대'} → ${next}`); cap = next; fps = cap; due = performance.now(); }
   else if (to !== q) note(`자동 조절 중: 화질(해상도) ${Math.round(q * 100)}% → ${Math.round(to * 100)}%`);
-  game.cap = cap; if (to !== q) { game.quality = to; resize(); } if (tuned) options.autoLook(lookWords());
+  game.cap = cap; if (to !== q) { game.quality = to; resize(); } options.autoLook(lookWords());
 }
 // 휴대폰이 다른 앱을 쓰는 사이 그래픽 메모리를 거둬 가면 그림이 되살아나지 않으므로 새로 엽니다
 // 그림판이 끊기면 한 번만 다시 불러옵니다. 준비 중에 끊겼거나 다시 불러온 뒤 30분 안에 또 끊기면 메모리가 모자란 것이니, 되풀이하지 않고 화면에 알립니다
@@ -706,7 +710,7 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
+window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), get probe() { return probe; }, get tuned() { return tuned; }, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
 // 지난번 실행이 불러오는 중이나 게임 중에 꺼졌으면(메모리가 모자라 휴대폰이 끈 것) 설정을 한 단계 낮추고 시작 화면에 알립니다
 {
   const crash = lastCrash(); clearRun();
