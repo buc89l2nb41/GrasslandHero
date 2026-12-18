@@ -53,9 +53,10 @@ export function waterMaterial(mirror, texM) {
       // 갈라진 물 마루와 부서진 물거품. 앞머리 뒤쪽은 지나온 길에서 가장 가까운 곳을 찾아, 길을 따라 잰 거리(b)와 길에서 옆으로 떨어진 거리(l)로 그립니다
       float cut=0.; if(uTrailN>1&&distance(p,uWake.xy)<10.){ vec2 d=p-uWake.xy,f=uWake.zw,o=vec2(f.y,-f.x); float b=-dot(d,f),l=dot(d,o),W=uWakeK;
         if(b>0.){ float bd=1e9; for(int i=0;i<${TRAIL - 1};i++){ if(i+1>=uTrailN)break; vec4 a=uTrail[i],c=uTrail[i+1]; vec2 sg=c.xy-a.xy; float sl=length(sg); if(sl<1e-3)continue; vec2 dr=sg/sl; float u=dot(p-a.xy,dr),t=clamp(u,0.,sl),dd=distance(p,a.xy+dr*t);
-          // 길 끝 너머는 마지막 방향으로 곧게 이어 봅니다
-          if(i+2>=uTrailN&&u>sl){ t=u; dd=abs(dot(p-a.xy,vec2(dr.y,-dr.x))); }
-          if(dd<bd){ bd=dd; b=a.z+t; f=-dr; o=vec2(f.y,-f.x); l=dot(p-a.xy,o); W=mix(a.w,c.w,clamp(t/sl,0.,1.)); } } }
+          // 길 끝 너머는 마지막 방향으로 1.5m까지만 곧게 이어 봅니다
+          if(i+2>=uTrailN&&u>sl&&u<sl+1.5){ t=u; dd=abs(dot(p-a.xy,vec2(dr.y,-dr.x))); }
+          // 선분 양 끝 바깥에 붙은 점은 옆 거리 대신 끝점까지의 실제 거리로 잽니다(옆 거리만 재면 몸을 돌릴 때 옛 방향으로 곧은 줄이 뻗었습니다)
+          if(dd<bd){ bd=dd; b=a.z+t; f=-dr; o=vec2(f.y,-f.x); l=dot(p-a.xy,o); l=mix(l,(l<0.?-1.:1.)*dd,step(.001,abs(u-t))); W=mix(a.w,c.w,clamp(t/sl,0.,1.)); } } }
         if(b>-.5&&b<7.){
         float bb=max(b,0.),wob=(texture2D(uNoise,p*.35+uTime*.05).r-.5)*.16*min(bb,1.5),e=length(vec2(l,min(b,0.)*1.2))-(.13+bb*.36)+wob,wd=.075+bb*.045; vec2 g=normalize(o*(l<0.?-1.:1.)+f*.36);
         float live=W*exp(-bb*.55)*smoothstep(-.4,-.05,b); ring+=g*(e/wd)*exp(-e*e/(wd*wd))*live*1.15; ring+=g*sin((e+.02)*26.)*exp(-e*e*9.)*step(e,0.)*live*.20;
