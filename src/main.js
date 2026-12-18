@@ -1,7 +1,7 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
 import { U, SUN, LITE, shedTextures, texLimit, CULL } from './shared.js';
-import { Options, loadOptions, save, TEX, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
+import { Options, loadOptions, save, TEX, TOP_TEX, TOP_HOUSE, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
 import { gpuInfo, gpuHelp, gpuTitleNote } from './gpu.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
@@ -90,7 +90,6 @@ async function build() {
   await say('지도를 그리는 중'); buildUI(); cam.at.copy(hero.pos); hud(); if (new URLSearchParams(location.search).has('demo')) setDemo(true);
   if (new URLSearchParams(location.search).has('compare')) compareMode();
   await say('마지막 손질 중'); if (hero.sit && !game.demo) startIntro(); updateSun(); await Promise.race([post.ready(), new Promise(r => setTimeout(r, 15000))]); warmShadows(); magic.ready(); frame(0.016); await wait();
-  options.bench = () => runBench();
   shots = SHOTS.map(s => s.who ? folkShot(s.who, s.d) : s); near.tris = []; // 마을 첫 장면의 카메라 자리를 미리 골라 둡니다 (일하는 자리에 서 있는 사람들)
   game.ready = true; window.__ready?.(); markRun('play'); begin();
 }
@@ -449,13 +448,13 @@ $('optbtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPro
 $('go').addEventListener('click', start); $('setup').addEventListener('click', () => { sound.wake(); options.open(() => $('setup').focus()); });
 
 // ---------- 설정 ----------
-const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free');
+const options = new Options(opt, applyOptions, sound); options.bench = () => runBench(); $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free');
 // 브라우저가 내장 그래픽이나 CPU로 그리고 있으면 시작 화면과 설정 창에서 바꾸는 법을 안내합니다
 const gpu = gpuInfo(renderer, LITE); gpuTitleNote(gpu, $('gnote')); options.gpu(gpu, () => gpuHelp(gpu));
 // 게임 중에 열면 세상을 멈춥니다
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
-  game.quality = QUAL[opt.q] ?? 1; cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps || 0; fps = cap || 60; game.cap = cap;
+  game.quality = QUAL[opt.q] ?? 1; cap = +opt.fps || 0; fps = cap || 60; game.cap = cap;
   $('fps').classList.toggle('on', !!opt.show || opt.fps === 'free'); applyLook(); if (post) resize();
 }
 // 항목별 모습: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과. 설정 창에서 고른 값을 그대로 씁니다
@@ -520,7 +519,7 @@ function unbake() { bakeWant = false; Object.assign(sun.shadow.camera, { left: -
 // 장마다 명령을 내기 시작해 그래픽카드가 다 그릴 때까지 기다린 시간을 잽니다. CPU와 그래픽카드가 겹쳐 일하는 몫을 빼지 않아 실제보다 짧게 나오지 않습니다.
 // 가장 좋은 값부터 한 단계씩 낮춰 1초에 60장이 넉넉히 되는 첫 단계를 고릅니다. 끝까지 안 되면 30장이 되는 가장 좋은 단계에 1초에 30장(그래도 안 되면 가장 낮은 단계에 24장)으로 정합니다
 const BENCH_AT = { x: 60, z: -5 }, MS60 = 15.5, MS30 = 31, BENCH_WARM = 14, BENCH_N = 36;
-const BENCH_WORD = { q: ['화질', { high: '높음', mid: '보통', low: '낮음', low50: '아주 낮음' }], refl: ['강물 반사', { on: '켬', half: '2장에 한 번', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
+const BENCH_WORD = { q: ['화질', { high: '높음', mid: '보통', low: '낮음', low50: '아주 낮음' }], refl: ['강물 반사', { on: '켬', half: '2장에 한 번', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }], tex: ['사람 텍스처', { high: '높음', mid: '보통', low: '낮음' }], house: ['건물', { high: '자세히', simple: '단순하게' }] };
 const benchWords = o => Object.entries(BENCH_WORD).map(([k, [n, v]]) => `${n} ${v[o[k]]}`).join(', ') + (o.fps === '30' || o.fps === '24' ? `, 1초에 ${o.fps}장` : '');
 function benchSteps() {
   const base = { q: LITE ? 'mid' : 'high', refl: 'on', shadow: LITE ? 'mid' : 'high', grass: 'many', trees: 'detail', fx: 'high' }, down = LITE ? 'low' : 'mid';
@@ -530,8 +529,8 @@ function benchSteps() {
 let benching = false;
 async function runBench() {
   // 시작 화면에서는 아직 장면을 불러오지 않았습니다
-  if (!post || !game.ready) { options.box.querySelector('.bench-res').textContent = '게임을 시작한 뒤 설정 창에서 누를 수 있습니다.'; return; }
-  if (benching) return; benching = true;
+  if (!post || !game.ready) { options.box.querySelector('.bench-res').textContent = '시작 화면에서는 아직 장면을 불러오지 않아 잴 수 없습니다. 게임을 시작한 뒤 게임 화면의 설정 단추로 창을 열어 눌러 주세요.'; return; }
+  if (benching) return; benching = true; options.box.querySelector('.bench-res').textContent = '재는 중…';
   const camKeep = { p: camera.position.clone(), q: camera.quaternion.clone() }, focusKeep = { ...focus }, yawKeep = cam.yaw, pauseKeep = game.pause;
   game.pause = true; options.box.style.visibility = 'hidden';
   const gl = renderer.getContext(), px = new Uint8Array(4), steps = benchSteps(), log = [], cy = floorY(BENCH_AT.x, BENCH_AT.z), at = new THREE.Vector3(BENCH_AT.x, cy, BENCH_AT.z), S = renderer.shadowMap;
@@ -561,7 +560,11 @@ async function runBench() {
     if (ok30 < 0 && m <= MS30) ok30 = i;
   }
   const k = pick >= 0 ? pick : ok30 >= 0 ? ok30 : steps.length - 1;
-  Object.assign(opt, steps[k]); opt.fps = pick >= 0 ? 'auto' : ok30 >= 0 ? '30' : '24'; save(opt); applyOptions(); options.mark();
+  Object.assign(opt, steps[k]); opt.fps = pick >= 0 ? (LITE ? '60' : 'vsync') : ok30 >= 0 ? '30' : '24';
+  // 사람 텍스처와 건물: 넉넉하면 처음 값 그대로, 그림자·풀까지 낮춰야 했으면 텍스처를 한 단계, 해상도까지 낮춰야 했으면 둘 다 가장 가볍게(처음 값보다 높이지는 않습니다)
+  const TEXS = ['high', 'mid', 'low'], want = pick >= 0 && k <= 2 ? 0 : pick >= 0 && k <= 5 ? 1 : 2;
+  opt.tex = TEXS[max(TEXS.indexOf(TOP_TEX), want)]; opt.house = want === 2 ? 'simple' : TOP_HOUSE;
+  save(opt); applyOptions(); options.mark();
   camera.position.copy(camKeep.p); camera.quaternion.copy(camKeep.q); camera.updateMatrixWorld(); Object.assign(focus, focusKeep); cam.yaw = yawKeep; game.pause = pauseKeep;
   // 원래 자리의 풀을 다시 심고 한 장 그려 둡니다(시작 화면은 멈춰 있으므로)
   { const t0 = performance.now(); while (meadow.lod(camera.position, 12) > 0 && performance.now() - t0 < 2000); } updateSun(); post.render(0, 0);
@@ -710,7 +713,7 @@ function frame(real) {
   game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = !bakedOn && sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
 }
 // cap 1초에 그릴 장수의 한도(0은 화면 주사대로), due 다음 장을 그릴 때, shown 프레임 수 표시용 셈
-let last = 0, due = 0, fps = 60, beat = 0, cap = opt.fps === 'auto' ? (LITE ? 60 : 0) : +opt.fps || 0, shown = { n: 0, t: 0 };
+let last = 0, due = 0, fps = 60, beat = 0, cap = +opt.fps || 0, shown = { n: 0, t: 0 };
 // 1초에 그릴 장수 '제한 없음': 화면 주사를 기다리지 않고 한 장을 다 그리면 바로 다음 장을 그립니다. 화면에는 주사율만큼만 보이지만, 프레임 수는 이 기기가 1초에 그려 낼 수 있는 장수입니다.
 // 탭이 가려지면 보통처럼 주사에 맞춰(가려진 동안은 멈춤) 그래픽카드를 쉬게 합니다
 const ticker = new MessageChannel(); ticker.port1.onmessage = () => loop(performance.now());
