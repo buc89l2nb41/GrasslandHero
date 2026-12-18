@@ -482,6 +482,17 @@ function applyLook() {
 // 굽는 동안에는 먼 나무와 먼 집도 가까운 모양으로 바꿔 그리고, 끝나면 되돌립니다. 범위 밖은 그림자가 없습니다(실시간 그림자도 용사 둘레 68m만 그립니다)
 const BAKE = { x0: -90, x1: 250, z0: -210, z1: 130, y0: -25, y1: 65 };
 let bakedOn = false, bakeWant = false;
+const feetPick = [];
+// 구운 그림자일 때: 카메라에서 45m 안의 가까운 몬스터와 마을 사람 8명까지 발밑 그늘을 땅에 그립니다
+function feetShade() {
+  const F = U.uFeet.value, cx = camera.position.x, cz = camera.position.z; feetPick.length = 0;
+  if (bakedOn) {
+    for (const m of monsters) { if (m.gone) continue; const d = hypot(m.pos.x - cx, m.pos.z - cz); if (d < 45) feetPick.push([d, m.pos.x, m.pos.z, m.r * 0.95, 0.38 * (1 - smooth(0.2, 1.4, m.y)) * (m.state === 'spawn' ? min(1, m.t / 0.45) : 1)]); }
+    for (const o of folk.looks) { if (!o.root.visible) continue; const d = hypot(o.x - cx, o.z - cz); if (d < 45) feetPick.push([d, o.x, o.z, 0.42 * o.s, 0.34]); }
+    feetPick.sort((a, b) => a[0] - b[0]);
+  }
+  const n = min(F.length, feetPick.length); for (let i = 0; i < n; i++) { const p = feetPick[i]; F[i].set(p[1], p[2], p[3], p[4]); } U.uFeetN.value = n;
+}
 function bakeShadows() {
   bakeWant = false; const B = BAKE, c = sun.shadow.camera, mid = new THREE.Vector3((B.x0 + B.x1) / 2, 0, (B.z0 + B.z1) / 2);
   sun.target.position.copy(mid); sun.position.copy(mid).addScaledVector(SUN, 400); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
@@ -679,7 +690,7 @@ function frame(real) {
       if (monsters.length < 7) monsters.push(new Monster(scene, ['slime', 'berry', 'shroom'][Math.floor(Math.random() * 3)], x, z)); }
     const A = ATTACKS[hero.combo]; trail.update(dt, hero.hilt, hero.tip, hero.state === 'attack' && hero.t > A.hit[0] - 0.07 && hero.t < A.hit[1] + 0.04, hero.combo === 2, hero.J.armR.getWorldPosition(new THREE.Vector3()));
   }
-  U.uHero.value.set(hero.pos.x, hero.pos.y + hero.hop, hero.pos.z); const fxT = held ? real * 0.35 : dt; rings.update(fxT); if (!game.freeze) magic.update(dt, fxT); parts.update(fxT); flyers(game.time); folk.update(game.time, hero.pos, game.winT > 0, camera.position);
+  U.uHero.value.set(hero.pos.x, hero.pos.y + hero.hop, hero.pos.z); const fxT = held ? real * 0.35 : dt; rings.update(fxT); if (!game.freeze) magic.update(dt, fxT); parts.update(fxT); flyers(game.time); folk.update(game.time, hero.pos, game.winT > 0, camera.position); feetShade();
   { const s = dyer?.a; if (s) { s.updateMatrixWorld(); vats.userData.stir(dt, s.getWorldPosition(stirAt), stirDir.set(0, 1, 0).transformDirection(s.matrixWorld)); } } // 염색집 주인의 막대기를 따라 물감이 돕니다
   if (game.scene && !game.scene.intro && cam.tk > 0.5) { const e = cam.shot.eye, l = cam.shot.look, d = hypot(l.x - e.x, l.z - e.z) || 1, k = min(d, 22) / d; focus.x = e.x + (l.x - e.x) * k; focus.z = e.z + (l.z - e.z) * k; focus.y = 1.2; } else { focus.x = hero.pos.x; focus.y = hero.pos.y; focus.z = hero.pos.z; }
   village.userData.wheel.rotation.x = game.time * 0.55; village.userData.flag(game.time);

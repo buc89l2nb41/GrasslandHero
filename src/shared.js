@@ -59,6 +59,8 @@ export const U = {
   uHero: { value: new THREE.Vector3() },
   // 그림자 범위가 기본(가로 68m, 깊이 180m)과 다를 때 번짐을 맞추는 배율: x 찾는 반경, y 번짐 폭, z 깊이 여유, w 기울기 여유. 실시간 그림자는 모두 1
   uShK: { value: new THREE.Vector4(1, 1, 1, 1) },
+  // 그림자를 구웠을 때 몬스터와 마을 사람 발밑의 그늘(땅 셰이더). x, z, 반지름, 진하기. 실시간 그림자에서는 uFeetN이 0
+  uFeet: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uFeetN: { value: 0 },
   // 물을 그리기 전에 떠 둔 뒤 풍경의 거리(water.js). 불과 연기가 닿는 곳에서 스며들게 합니다. uSoft는 본 화면을 그릴 때만 1
   uUnderZ: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uProj: { value: new THREE.Vector4() }, uSoft: { value: 0 },
   uFire: { value: new THREE.Vector3(0, -99, 0) }, uFireCol: { value: new THREE.Vector3() }, // 지금 가장 센 불빛 하나. 연기, 먼지, 물이 이 빛을 받습니다

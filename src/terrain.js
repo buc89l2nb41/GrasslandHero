@@ -37,7 +37,7 @@ export function makeGround() {
       vec3 eP=position+aTo*eA; eP.y+=aBed*eB; vec3 objectNormal=normalize(normal+aToN*eA); if(aBed!=0.)objectNormal=normalize(mix(objectNormal,vec3(0.,1.,0.),eB));`).replace('#include <begin_vertex>', `vec3 transformed=eP;
       vInfo=aInfo;vMask=aMask;vWp=eP;vWn=objectNormal;
       transformed.y+=uOff*sin(position.x*.75+.6)*cos(position.z*.5)*smoothstep(1.,1.6,aInfo.y);`);
-    s.fragmentShader = 'uniform float uFlat;varying vec3 vInfo;varying vec3 vMask;varying vec3 vWp;varying vec3 vWn;\n' + COMMON + DETAIL + /* glsl */`
+    s.fragmentShader = 'uniform float uFlat;uniform vec4 uFeet[8];uniform int uFeetN;varying vec3 vInfo;varying vec3 vMask;varying vec3 vWp;varying vec3 vWn;\n' + COMMON + DETAIL + /* glsl */`
       vec2 h22(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.xx+p.yx)*p.yx*vec2(1.,1.7));}
       // 돌바닥: 칸마다 돌 하나. x 돌 가장자리까지 거리, y 돌마다 다른 값
       vec2 cobble(vec2 p){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),q=g+.5+(h22(i+g)-.5)*.62-f;q=abs(q);float d=max(q.x,q.y)*.65+length(q)*.45;if(d<a){b=a;a=d;id=h22(i+g+7.).x;}else b=min(b,d);}return vec2(b-a,id);}
@@ -138,6 +138,8 @@ export function makeGround() {
         col*=1.+wet*net*1.7*smoothstep(-2.6,-.3,vInfo.y); }
       // 발밑 그림자
       vec2 h=p-uHero.xz; col*=1.-.38*exp(-dot(h,h)*5.)*(1.-smoothstep(.2,1.4,uHero.y-vWp.y));
+      // 구운 그림자에는 움직이는 것이 없으니, 가까운 몬스터와 마을 사람 발밑을 같은 방식으로 어둡게 합니다
+      for(int i=0;i<8;i++){ if(i>=uFeetN) break; vec4 f=uFeet[i]; vec2 q=p-f.xy; col*=1.-f.w*exp(-dot(q,q)/(f.z*f.z)); }
       diffuseColor.rgb=col;`).replace('#include <opaque_fragment>', gloss('gW'));
   };
   const m = new THREE.Mesh(shed(g), mat); m.receiveShadow = true; m.name = 'ground'; m.frustumCulled = false; m.userData.paving = makePaving(mat); // 판석은 땅과 같은 재질을 입은 입체입니다
