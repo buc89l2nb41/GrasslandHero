@@ -722,8 +722,10 @@ function loop(now) {
 // 화질을 바꿀 때마다 화면 버퍼를 새로 만드느라 멈칫하므로, 한 번 버거웠던 화질로는 돌아가지 않습니다. 바꿀 때는 화면 위에 알립니다
 // PC는 목표의 88%(60장 목표면 53장) 밑으로 두 번 잇달아 떨어지면 낮춥니다. 예전 70%(42장)로는 45~55장에서 끊겨 보여도 그대로였습니다
 // 목표의 절반도 안 되면(예: 60장 목표에 30장 미만) 해상도와 항목을 한꺼번에 낮춰 빨리 따라잡습니다
+// 내장·소프트웨어 그래픽은 자동 조절이 해상도를 50%까지 내립니다(다른 기기는 60%)
+const AUTO_LOW = gpu.weak || gpu.soft ? 0.5 : QUAL.low;
 function tune(f) {
-  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = QUAL.low, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
+  const vs = gaps.sort((a, b) => a - b)[gaps.length >> 2], goal = cap === 60 && vs > 9.5 && vs < 12.8 ? 45 : cap || 60, q = game.quality, low = AUTO_LOW, autoQ = opt.q === 'auto', autoF = opt.fps === 'auto'; let to = q, next = cap;
   const canQ = autoQ && q > low + 0.001, canLook = lookLv < LOOKS.length - 1 && lookAutoAny(), lookDown = () => { lookLv++; applyLook(); note(`자동 조절 중: ${lookWords()}`); };
   if (f < goal * (LITE ? 0.85 : 0.88)) { good = 0; bad++; } else { bad = 0; good = f > goal * 0.95 ? good + 1 : 0; }
   if (f < goal * 0.5 && (canQ || canLook)) { bad = 0; if (canQ) { roof = min(roof, q * 0.97); to = max(low, q * 0.75); } if (canLook) lookDown(); }
