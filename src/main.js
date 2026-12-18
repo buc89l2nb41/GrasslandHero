@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { U, SUN, LITE, shedTextures, texLimit } from './shared.js';
 import { Options, loadOptions, TEX, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
+import { gpuInfo, gpuHelp, gpuTitleNote } from './gpu.js';
 import { bakeTextures } from './textures.js';
 import { bakeClouds, makeSky, makeMountains } from './sky.js';
 import { makeGround, makeRocks, makePebbles, makeWater } from './terrain.js';
@@ -449,6 +450,8 @@ $('go').addEventListener('click', start); $('setup').addEventListener('click', (
 
 // ---------- 설정 ----------
 const options = new Options(opt, applyOptions, sound); $('fps').classList.toggle('on', !!opt.show);
+// 브라우저가 내장 그래픽이나 CPU로 그리고 있으면 시작 화면과 설정 창에서 바꾸는 법을 안내합니다
+const gpu = gpuInfo(renderer, LITE); gpuTitleNote(gpu, $('gnote')); options.gpu(gpu, () => gpuHelp(gpu));
 // 게임 중에 열면 세상을 멈춥니다
 function openOptions() { if (options.on || game.title || !game.ready) return; const was = game.pause; game.pause = true; keys.clear(); options.open(() => { game.pause = was; last = due = performance.now(); }); }
 function applyOptions() {
@@ -513,9 +516,11 @@ function probeStep(a, raw) {
 function probeEnd(fpsCap) {
   const P = probe; probe = null; tuned = { level: P.lv, q: P.qs[P.qi], id: tuneId(), log: P.log }; if (opt.fps === 'auto') tuned.cap = fpsCap;
   try { localStorage.setItem(TUNE_KEY, JSON.stringify(tuned)); } catch { } applyOptions();
+  // 시작 화면 안내를 넘겼더라도, 내장 그래픽이라 낮춰야 했으면 한 번 더 짧게 알립니다
+  if (gpu.warn && !gpu.hidden && (tuned.level > 0 || tuned.cap || tuned.q < AUTO_Q)) note(gpu.soft ? '그래픽 가속이 꺼져 있어 화질을 낮췄습니다. 설정 창에서 켜는 법을 볼 수 있습니다' : '내장 그래픽이라 화질을 낮췄습니다. 설정 창에서 그래픽카드 바꾸는 법을 볼 수 있습니다', 7000);
 }
 let noteT = 0;
-function note(t) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), 2800); }
+function note(t, ms = 2800) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteT); noteT = setTimeout(() => n.classList.remove('on'), ms); }
 $('demo').addEventListener('click', () => { sound.wake(); setDemo(!game.demo); });
 function setDemo(v) { game.demo = v; document.body.classList.toggle('cinema', v); $('demo').textContent = v ? '직접 하기' : '영화처럼'; input.x = input.z = 0; input.block = false; game.cutT = 0; cam.idle = v ? 9 : 0; }
 function autopilot(dt) {
@@ -710,7 +715,7 @@ function overlay(dt) {
   bannerT -= dt; if (bannerT <= 0) $('banner').classList.remove('on');
 }
 
-window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), get probe() { return probe; }, get tuned() { return tuned; }, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
+window.__game = { game, sound, begin, get shots() { return shots; }, options, opt, tune: f => tune(f ?? fps), gpu, get probe() { return probe; }, get tuned() { return tuned; }, get cap() { return cap; },get escort() { return escort; }, get loot() { return loot; }, get shop() { return shop; }, get quests() { return quests; }, startIntro, SEATS, bag, openBag, goalNow, dialog, startTalk, talkNear, get hero() { return hero; }, monsters, cam, camera, scene, renderer, get meadow() { return meadow; }, get trees() { return trees; }, get pebbles() { return pebbles; }, get paving() { return paving; }, get water() { return water; }, get parts() { return parts; }, get post() { return post; }, get fps() { return fps; }, press, setDemo, callKing, frame, get magic() { return magic; }, get folk() { return folk; }, keys, THREE, Monster, start };
 // 지난번 실행이 불러오는 중이나 게임 중에 꺼졌으면(메모리가 모자라 휴대폰이 끈 것) 설정을 한 단계 낮추고 시작 화면에 알립니다
 {
   const crash = lastCrash(); clearRun();
