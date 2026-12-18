@@ -19,8 +19,8 @@ export function gpuInfo(renderer, mobile) {
 const STEPS = {
   weak: name => `<p>지금 브라우저가 <b>${name}</b>(CPU에 붙은 내장 그래픽)으로 게임을 그리고 있습니다. 이 PC에 NVIDIA나 AMD 그래픽카드가 있다면, 아래처럼 바꾸면 훨씬 부드러워집니다.</p>
     <ol><li>아래 <b>Windows 그래픽 설정 열기</b>를 누릅니다. 브라우저가 열지 물으면 '열기'를 누릅니다.</li>
-    <li>목록에서 쓰는 브라우저(Chrome, Edge 등)를 고르고 <b>옵션 → 고성능</b>을 고른 뒤 저장합니다. 목록에 없으면 '찾아보기'(또는 '앱 추가')로 넣습니다. Chrome은 보통 <code>C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe</code>에 있습니다.</li>
-    <li>브라우저 창을 <b>모두 닫고</b> 다시 열어 게임에 들어옵니다.</li></ol>
+    <li>목록에서 쓰는 브라우저(Chrome, Edge 등)를 고르고 <b>옵션 → 고성능</b>을 고른 뒤 저장합니다. 목록에 없으면 '찾아보기'(또는 '앱 추가')로 넣습니다. Chrome은 보통 <code>C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe</code>에 있습니다.<br><b class="warn">추가한 뒤 꼭 [옵션] → 고성능 → 저장을 누르세요. 'Windows가 결정하도록 허용'으로 남아 있으면 바뀌지 않습니다.</b></li>
+    <li>브라우저 창을 <b>모두 닫고</b> 다시 열어 게임에 들어옵니다. 바뀌었는지는 설정 창 맨 아래 '지금 쓰는 그래픽'에서 볼 수 있습니다.</li></ol>
     <p class="sub">노트북은 충전기를 꽂아 두면 더 좋습니다. 바뀌면 이 안내는 더 나오지 않습니다.</p>`,
   soft: name => `<p>지금 브라우저의 그래픽 가속이 꺼져 있어 CPU로 그리고 있습니다(<b>${name}</b>). 이대로는 게임이 아주 느립니다.</p>
     <ol><li>브라우저 설정을 엽니다. Chrome은 주소창에 <code>chrome://settings/system</code>, Edge는 <code>edge://settings/system</code>을 칩니다.</li>
