@@ -10,6 +10,14 @@ export const SUN = new THREE.Vector3(-0.72, 0.56, -0.42).normalize();
 // 다시 올리거나(needsUpdate) 읽을(광선 검사 등) 일이 없는 것에만 씁니다. 개수(count)는 그대로 남습니다
 export const forget = function () { this.array = new this.array.constructor(0); };
 export function shed(g, skip = []) { if (!g.boundingSphere) g.computeBoundingSphere(); if (!g.boundingBox) g.computeBoundingBox(); for (const k in g.attributes) if (!skip.includes(k)) g.attributes[k].onUpload(forget); g.index?.onUpload(forget); return g; }
+// 여러 개를 한 번에 그리는 묶음(InstancedMesh)을 다시 나눈 뒤 부릅니다. 빈 묶음은 그리지 않고, 쓰는 것만 감싼 구로 화면·반사·그림자 밖이면 건너뜁니다.
+// 바람에 흔들리는 만큼 pad m 넉넉히 잡습니다. CULL.on은 설정의 '나무·바위 건너뛰기'(끄면 예전처럼 모두 그림)
+export const CULL = { on: true };
+export function cull(m, pad = 3) {
+  if (!CULL.on) { m.visible = true; m.frustumCulled = false; return; }
+  m.visible = m.count > 0; if (!m.visible) return;
+  m.computeBoundingSphere(); m.boundingSphere.radius += pad; m.frustumCulled = true;
+}
 // 압축 텍스처(사람·용사 모델)도 올린 뒤에는 원본 조각을 버립니다
 // 이미 올라간 것(색을 읽으려고 먼저 그린 것)은 바로 버리고, 아직이면 올린 뒤에 버립니다
 // 그래픽 카드에 올리기 전에 압축 텍스처의 큰 단계를 버립니다. 한 단계마다 메모리가 4분의 1로 줄어듭니다

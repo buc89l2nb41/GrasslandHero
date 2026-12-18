@@ -2,7 +2,7 @@
 // 줄기에서 가지, 잔가지로 자라게 한 뒤 가지 끝에 잎 뭉치를 답니다. 종류마다 모양이 다른 두 그루를 번갈아 씁니다. 잎은 leaves.js에서 만듭니다.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, COMMON, SOFT_NORMAL, SEE_THROUGH, LITE, shed as forgetCopy } from './shared.js';
+import { U, COMMON, SOFT_NORMAL, SEE_THROUGH, LITE, shed as forgetCopy, cull } from './shared.js';
 import { DETAIL } from './textures.js';
 import { TREES, HOUSES, POIS, rng, TAU, sin, cos, sqrt, hypot, lerp, smooth, max, min, floor, height, pathD, riverD, waterY, edge, town, addSolid } from './world.js';
 import { leafAtlas, canopy, nested, attributes, tierAt, GROW } from './leaves.js';
@@ -184,7 +184,7 @@ export function makeTrees() {
         const d = hypot(t.x - ox, t.z - oz); if (d > s.far) continue; if (s.only) { put(s.only, t, t.col); continue; }
         put(s.tiers[tierAt(d * s.rate * group.near)], t, t.col); if (d * group.near < 62) put(s.shade, t, t.col); if (s.wood) put(s.wood[d * group.near < 62 ? 0 : 1], t, t.wood);
       }
-      for (const m of all) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+      for (const m of all) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; cull(m); }
     }
   };
   group.fall = makeFalling(group, shed, [0, 1, 2].map(k => foliage(atlas[k], 0.7, true, true))); // 떨어지는 잎

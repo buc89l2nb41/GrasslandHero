@@ -1,7 +1,7 @@
 // 땅, 바위, 강과 호수
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { U, COMMON, gloss, LITE, shed } from './shared.js';
+import { U, COMMON, gloss, LITE, shed, cull } from './shared.js';
 import { waterMaterial } from './water.js';
 import { makeFountain, POOL_Y } from './fountain.js';
 import { DETAIL } from './textures.js';
@@ -230,13 +230,14 @@ export function makeRocks() {
   let ox = 1e9, oz = 1e9;
   // full: 설정의 '바위' 모두 촘촘하게. 켜면 한 번 모두 촘촘하게 나눠 두고 그 뒤로는 나누지 않습니다
   group.full = false;
-  group.setFull = (on, cam) => { if (group.full === on) return; group.full = on; ox = 1e9; group.lod(cam, on ? 0 : 1); };
+  group.relod = cam => { ox = 1e9; group.lod(cam, group.full ? 0 : 1); };
+  group.setFull = (on, cam) => { if (group.full === on) return; group.full = on; group.relod(cam); };
   group.lod = (cam, k = 1) => {
     if (k === 1 && (group.full || hypot(cam.x - ox, cam.z - oz) < 4)) return; ox = k === 1 ? cam.x : 1e9; oz = k === 1 ? cam.z : 1e9;
     for (const s of sets) {
       for (const m of s.meshes) m.count = 0;
       for (const r of s.rocks) { const d = hypot(r.x - cam.x, r.z - cam.z) * k; let lv = 0; while (lv < s.far.length && d > s.far[lv]) lv++; const m = s.meshes[lv], i = m.count++; m.setMatrixAt(i, r.m); m.setColorAt(i, r.c); m.geometry.attributes.aWy.array[i] = r.wy; }
-      for (const m of s.meshes) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.geometry.attributes.aWy.needsUpdate = true; }
+      for (const m of s.meshes) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.geometry.attributes.aWy.needsUpdate = true; cull(m, 0.5); }
     }
   };
   group.lod({ x: 0, z: 0 });
@@ -271,6 +272,8 @@ export function makeWater(renderer, scene, hide) {
   const look = new THREE.Vector3(), cp = new THREE.Vector3(), dir = new THREE.Vector3();
   // water.off: 설정에서 강물 반사를 끄면 장면을 한 번 더 그리지 않고 하늘만 비춥니다
   water.off = false;
+  // water.half: 설정의 강물 반사 '2장에 한 번'. 휴대폰처럼 두 장에 한 번만 비친 풍경을 새로 그립니다
+  water.half = false;
   water.reflect = camera => {
     if (water.off) { mat.uniforms.seen.value = 0; pool.userData.seen.value = 0; return; }
     camera.updateMatrixWorld(); cp.setFromMatrixPosition(camera.matrixWorld); dir.set(0, 0, -1).transformDirection(camera.matrixWorld);
@@ -279,7 +282,8 @@ export function makeWater(renderer, scene, hide) {
     const fd = hypot(cp.x - PLAZA.x, cp.z - PLAZA.z), near = fd < 13, seen = pool.userData.seen; seen.value = near ? (1 - smooth(9.5, 13, fd)) * smooth(0.05, 0.4, cp.y - POOL_Y) : 0;
     mat.uniforms.seen.value = near ? 0 : (1 - smooth(FADE[0], FADE[1], best)) * smooth(13, 17, fd); if (near) h = POOL_Y; else if (best > FADE[1]) return;
     vm.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix); view.setFromProjectionMatrix(vm); if (!near && !cells.some(c => view.intersectsSphere(c))) return;
-    if (LITE && turn++ % 2) return; // 휴대폰에서는 두 프레임에 한 번
+    // 휴대폰과 '2장에 한 번'에서는 두 프레임에 한 번
+    if ((LITE || water.half) && turn++ % 2) return;
     vcam.position.set(cp.x, 2 * h - cp.y, cp.z);
     look.copy(dir); look.y *= -1; look.add(vcam.position);
     vcam.up.set(0, 1, 0).transformDirection(camera.matrixWorld); vcam.up.x *= -1; vcam.up.z *= -1;

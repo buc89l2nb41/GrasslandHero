@@ -1,6 +1,6 @@
 // 장면을 모으고, 조작·전투·카메라를 돌립니다.
 import * as THREE from 'three';
-import { U, SUN, LITE, shedTextures, texLimit } from './shared.js';
+import { U, SUN, LITE, shedTextures, texLimit, CULL } from './shared.js';
 import { Options, loadOptions, TEX, texName, houseName, markRun, clearRun, lastCrash, lowerFor } from './options.js';
 import { gpuInfo, gpuHelp, gpuTitleNote } from './gpu.js';
 import { bakeTextures } from './textures.js';
@@ -461,7 +461,7 @@ function applyOptions() {
 }
 // 항목별로 낮추기: 강물 반사, 그림자, 풀, 먼 나무, 화면 효과.
 // 자동인 항목은 단계(lookLv)를 따릅니다. 0이 모두 켬이고, 효과가 큰 순서(강물 반사 → 그림자 → 풀·화면 효과 → 먼 나무)로 줄입니다. 직접 고른 항목은 그대로 둡니다
-const AUTO_SH = LITE ? 'mid' : 'high', LOOKS = [{}, { refl: 'off' }, { refl: 'off', shadow: 'down' }, { refl: 'off', shadow: 'down', grass: 'mid', fx: 'mid' }, { refl: 'off', shadow: 'low', grass: 'few', fx: 'low', trees: 'simple' }];
+const AUTO_SH = LITE ? 'mid' : 'high', LOOKS = [{}, { refl: 'half' }, { refl: 'off' }, { refl: 'off', shadow: 'down' }, { refl: 'off', shadow: 'down', grass: 'mid', fx: 'mid' }, { refl: 'off', shadow: 'low', grass: 'few', fx: 'low', trees: 'simple' }];
 const FULL = { refl: 'on', grass: 'many', trees: 'detail', fx: 'high' };
 let shadowEvery = LITE ? 2 : 1, lookLv = 0;
 function lookOf(k, lv = lookLv) { if (opt[k] !== 'auto') return opt[k]; const v = LOOKS[lv][k]; if (k === 'shadow') return v === 'down' ? (AUTO_SH === 'high' ? 'mid' : 'low') : v ?? AUTO_SH; return v ?? FULL[k]; }
@@ -471,7 +471,8 @@ function applyLook() {
   const resized = size && sun.shadow.mapSize.x !== size; if (resized) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   // 구움으로 바뀌었거나 그림자 지도를 새로 만들었을 때만 다시 굽습니다(처음 장면에서 다른 항목을 잴 때마다 굽지 않게)
   if (bakedOn && (!was || resized)) bakeWant = true;
-  if (water) water.off = lookOf('refl') === 'off';
+  if (water) { water.off = lookOf('refl') === 'off'; water.half = lookOf('refl') === 'half'; }
+  if (CULL.on !== (opt.cull !== 'off')) { CULL.on = opt.cull !== 'off'; trees?.relod(); rocks?.relod(camera.position); }
   if (meadow) Object.assign(meadow.amount, { many: { n: 1, far: 1 }, mid: { n: 0.65, far: 0.8 }, few: { n: 0.4, far: 0.6 } }[lookOf('grass')]);
   if (meadow) meadow.midFull = opt.grassMid === 'full';
   if (rocks) rocks.setFull(opt.rock === 'full', camera.position);
@@ -519,7 +520,7 @@ function bakeShadows() {
 function unbake() { bakeWant = false; Object.assign(sun.shadow.camera, { left: -34, right: 34, top: 34, bottom: -34, near: 10, far: 190 }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05; U.uShK.value.set(1, 1, 1, 1); }
 // 고른 자동 값을 사람이 읽는 말로 (설정 창에 보여 줍니다)
 function lookWords() {
-  const W = { refl: ['강물 반사', { on: '켬', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음', baked: '구움', off: '끔' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
+  const W = { refl: ['강물 반사', { on: '켬', half: '2장에 한 번', off: '끔' }], shadow: ['그림자', { high: '높음', mid: '보통', low: '낮음', baked: '구움', off: '끔' }], grass: ['풀', { many: '많이', mid: '보통', few: '적게' }], trees: ['먼 나무', { detail: '자세히', simple: '단순하게' }], fx: ['화면 효과', { high: '모두', mid: '햇살 줄기 끔', low: '최소' }] };
   const parts = Object.keys(W).filter(k => opt[k] === 'auto').map(k => `${W[k][0]} ${W[k][1][lookOf(k)]}`);
   if (opt.q === 'auto') parts.push(`화질 ${Math.round(game.quality * 100)}%`); if (opt.fps === 'auto' && cap) parts.push(`1초에 ${cap}장`); return parts.join(', ');
 }
@@ -530,7 +531,7 @@ function lookWords() {
 // 모두 켬에서 시작해 1초에 60장이 될 때까지 한 단계씩 줄이고(대화 중에 화면이 조금씩 바뀝니다), 가장 낮은 단계로도 안 되면 30장이 되는 가장 높은 단계, 그래도 안 되면 해상도를 낮춥니다.
 // 결과는 기기에 기억해 두고 다음부터는 재지 않습니다(화면 크기·건물 설정이 바뀌거나 TUNE_V를 올리면 다시 잽니다). 게임 중 자동 조절은 그 뒤에도 남아 휴대폰이 뜨거워지면 더 낮춥니다
 // 기억할 때는 모니터 크기가 아니라 실제로 그리는 창 크기(가로 160, 세로 90 단위로 반올림)를 씁니다. 작은 창에서 잰 값을 전체 화면에서 그대로 쓰지 않게 합니다
-const TUNE_KEY = 'gh-tune', TUNE_V = 4, MS60 = 16.5, MS30 = 33, PROBE_N = 30;
+const TUNE_KEY = 'gh-tune', TUNE_V = 5, MS60 = 16.5, MS30 = 33, PROBE_N = 30;
 const tuneId = () => `${TUNE_V}|${Math.round(innerWidth / 160)}x${Math.round(innerHeight / 90)}@${devicePixelRatio}|${LITE ? 1 : 0}|${houseName(opt)}`;
 let tuned = (() => { try { const t = JSON.parse(localStorage.getItem(TUNE_KEY) || 'null'); return t && t.id === tuneId() ? t : null; } catch { return null; } })();
 let probe = null; // 재는 중: { lv 단계, qi 해상도 순번, wait 남은 건너뛸 시간, s 잰 값들, log }
