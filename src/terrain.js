@@ -189,29 +189,52 @@ export function makePebbles() {
 }
 const c3 = new THREE.Vector3();
 // 바위: 여러 평면으로 쪼갠 돌덩이 네 가지. 큰 바위는 촘촘하게, 작은 바위는 가볍게 만듭니다.
+// 모양은 방향만으로 정해지므로 같은 바위를 거칠게 쪼개도 윤곽이 같습니다. 멀어질수록 거친 모양으로 그립니다(나무처럼 몇 걸음마다 다시 나눔)
+// ROCK_LV: 크기별(큰 바위, 작은 바위, 물가의 납작한 돌) 쪼갬 단계. ROCK_FAR: 그다음 단계로 바꾸는 거리(m)
+const ROCK_LV = LITE ? [[7, 4, 2], [3, 2], [2]] : [[11, 5, 2], [4, 2], [2]], ROCK_FAR = [[30, 80], [25], []];
+function rockShape(kind, detail) {
+  const R = rng(40 + kind * 9), cuts = [], g = mergeVertices(new THREE.IcosahedronGeometry(1, detail).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = [];
+  for (let i = 0; i < 13; i++) { const h = 1 - 2 * (i + 0.5) / 13, a = i * 2.4 + R() * 0.9, s = Math.sqrt(1 - h * h); cuts.push(new THREE.Vector3(Math.cos(a) * s, h + (R() - 0.5) * 0.3, sin(a) * s).normalize().divideScalar(0.62 + 0.36 * R())); }
+  const d = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    // 모서리는 조금 닳아 둥급니다
+    d.fromBufferAttribute(p, i).normalize(); let t = 0; for (const n of cuts) t += max(0, d.dot(n)) ** 16;
+    const q = kind * 13.7, r = min(1.2, t ** (-1 / 16)) * (0.95 + 0.14 * (fbm(d.x * 2.6 + d.y * 1.7 + q, d.z * 2.6 - d.y * 1.9 + q, 3) - 0.5) * 2), y = d.y * r * [0.86, 0.62, 1.15, 0.74][kind];
+    const ledge = y + 0.035 * sin(y * 17 + d.x * 2 + q); p.setXYZ(i, d.x * r, max(-0.5, ledge), d.z * r);
+  }
+  g.computeVertexNormals();
+  for (let i = 0; i < p.count; i++) { const ao = lerp(0.5, 1, smooth(-0.3, 0.3, p.getY(i))); col.push(ao, ao, ao); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
 export function makeRocks() {
-  const group = new THREE.Group(), mat = rockMaterial(), o = new THREE.Object3D(), c = new THREE.Color();
-  for (let v = 0; v < 12; v++) { // 큰 바위 4종, 작은 바위 4종, 물가의 납작한 돌 4종
-    const size = v >> 2, big = size === 0, kind = v % 4, R = rng(40 + kind * 9), cuts = [], g = mergeVertices(new THREE.IcosahedronGeometry(1, (LITE ? [7, 3, 2] : [11, 4, 2])[size]).deleteAttribute('uv').deleteAttribute('normal')), p = g.attributes.position, col = [];
-    for (let i = 0; i < 13; i++) { const h = 1 - 2 * (i + 0.5) / 13, a = i * 2.4 + R() * 0.9, s = Math.sqrt(1 - h * h); cuts.push(new THREE.Vector3(Math.cos(a) * s, h + (R() - 0.5) * 0.3, sin(a) * s).normalize().divideScalar(0.62 + 0.36 * R())); }
-    const d = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      d.fromBufferAttribute(p, i).normalize(); let t = 0; for (const n of cuts) t += max(0, d.dot(n)) ** 16; // 모서리는 조금 닳아 둥급니다
-      const q = kind * 13.7, r = min(1.2, t ** (-1 / 16)) * (0.95 + 0.14 * (fbm(d.x * 2.6 + d.y * 1.7 + q, d.z * 2.6 - d.y * 1.9 + q, 3) - 0.5) * 2), y = d.y * r * [0.86, 0.62, 1.15, 0.74][kind];
-      const ledge = y + 0.035 * sin(y * 17 + d.x * 2 + q); p.setXYZ(i, d.x * r, max(-0.5, ledge), d.z * r);
-    }
-    g.computeVertexNormals();
-    for (let i = 0; i < p.count; i++) { const ao = lerp(0.5, 1, smooth(-0.3, 0.3, p.getY(i))); col.push(ao, ao, ao); }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    const list = ROCKS.filter((r, i) => i % 4 === kind && (r.peb ? 2 : r.s > 0.8 ? 0 : 1) === size); if (!list.length) continue; waterLine(g, list); const m = new THREE.InstancedMesh(g, mat, list.length);
-    list.forEach((r, i) => {
+  const group = new THREE.Group(), mat = rockMaterial(), o = new THREE.Object3D(), c = new THREE.Color(), sets = [];
+  // 큰 바위 4종, 작은 바위 4종, 물가의 납작한 돌 4종
+  for (let v = 0; v < 12; v++) {
+    const size = v >> 2, kind = v % 4, list = ROCKS.filter((r, i) => i % 4 === kind && (r.peb ? 2 : r.s > 0.8 ? 0 : 1) === size); if (!list.length) continue;
+    const rocks = list.map(r => {
       o.position.set(r.x, r.y + r.s * 0.1, r.z); o.rotation.set(r.t * 0.3, r.rot, 0);
       o.scale.set(r.s * (1.05 + r.t * 0.5), r.s * (0.8 + r.t * 0.4), r.s * 1.1); o.updateMatrix();
       if (r.peb) { o.scale.y *= 0.6; o.position.y -= r.s * 0.08; o.updateMatrix(); }
-      m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(r.peb ? [0xb9ab97, 0x9c8a78, 0xa9a79f][Math.floor(r.t * 3)] : r.t < 0.5 ? 0xaaa69a : 0x969b94).multiplyScalar(0.85 + r.t * 0.3));
+      return { x: r.x, z: r.z, m: o.matrix.clone(), c: c.set(r.peb ? [0xb9ab97, 0x9c8a78, 0xa9a79f][Math.floor(r.t * 3)] : r.t < 0.5 ? 0xaaa69a : 0x969b94).multiplyScalar(0.85 + r.t * 0.3).clone(), wy: waterY(r.x, r.z) };
     });
-    m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m);
+    const meshes = ROCK_LV[size].map(detail => {
+      const g = rockShape(kind, detail); g.setAttribute('aWy', new THREE.InstancedBufferAttribute(new Float32Array(list.length), 1));
+      const m = new THREE.InstancedMesh(g, mat, list.length); m.count = 0; m.setColorAt(0, c); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; group.add(m); return m;
+    });
+    sets.push({ rocks, meshes, far: ROCK_FAR[size] });
   }
+  // cam 둘레 거리로 단계를 나눕니다. k는 거리 배율(그림자를 구울 때 0을 주면 모두 가장 촘촘한 모양)
+  let ox = 1e9, oz = 1e9;
+  group.lod = (cam, k = 1) => {
+    if (k === 1 && hypot(cam.x - ox, cam.z - oz) < 4) return; ox = k === 1 ? cam.x : 1e9; oz = k === 1 ? cam.z : 1e9;
+    for (const s of sets) {
+      for (const m of s.meshes) m.count = 0;
+      for (const r of s.rocks) { const d = hypot(r.x - cam.x, r.z - cam.z) * k; let lv = 0; while (lv < s.far.length && d > s.far[lv]) lv++; const m = s.meshes[lv], i = m.count++; m.setMatrixAt(i, r.m); m.setColorAt(i, r.c); m.geometry.attributes.aWy.array[i] = r.wy; }
+      for (const m of s.meshes) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.geometry.attributes.aWy.needsUpdate = true; }
+    }
+  };
+  group.lod({ x: 0, z: 0 });
   return group;
 }
 

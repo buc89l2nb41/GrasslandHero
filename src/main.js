@@ -492,7 +492,7 @@ function bakeShadows() {
   Object.assign(c, { left: lo.x, right: hi.x, bottom: lo.y, top: hi.y, near: max(0.5, -hi.z - 5), far: -lo.z + 5 }); c.updateProjectionMatrix();
   // 그림자 상자가 커진 만큼 번짐과 여유를 미터 기준으로 같게 맞춥니다(shared.js의 uShK)
   const W = (hi.x - lo.x + hi.y - lo.y) / 2, R = c.far - c.near; U.uShK.value.set(68 / W, (R / 180) * (68 / W), 180 / R, (W / 68) * (180 / R)); sun.shadow.bias = -0.0012 * 180 / R; sun.shadow.normalBias = 0.12;
-  const keepNear = trees.near; trees.near = 1e-6; trees.relod(); trees.lod(mid); village.userData.lod(mid, 1e9);
+  const keepNear = trees.near; trees.near = 1e-6; trees.relod(); trees.lod(mid); rocks.lod(mid, 0); village.userData.lod(mid, 1e9);
   for (const m of pebbles.children) { m.visible = true; m.castShadow = true; }
   const keep = new Set([trees, village, vats, pebbles, rocks]), moving = new Set([village.userData.wheel, village.userData.flagMesh]), off = [];
   const still = o => { for (let q = o; q; q = q.parent) { if (moving.has(q)) return false; if (keep.has(q)) return true; } return false; };
@@ -686,7 +686,7 @@ function frame(real) {
   dropT -= dt; if (dropT <= 0) { dropT = 0.05; const f = village.userData.fountain; if (hypot(f.x - focus.x, f.z - focus.z) < 32) spray(parts); }
   smokeT -= dt; if (smokeT <= 0) { smokeT = 0.2; for (const s of village.userData.smoke) if (Math.random() < 0.6 && hypot(s.x - focus.x, s.z - focus.z) < 100) parts.emit(s.x, s.y, s.z, { kind: 1, col: [0.8, 0.82, 0.86], a: s.thin ? 0.13 : 0.32, size: s.thin ? 0.30 : 0.55, grow: 3, life: 4.5, vx: 0.5, vz: 0.28, vy: 0.9, drag: 0.12 }); 
     const w = village.userData.wheel.position, wy = w.y - 1.45; if (hypot(w.x - focus.x, w.z - focus.z) < 60) for (let i = 0; i < 4; i++) { const a = Math.random() * PI, r = 2.1; parts.emit(w.x + (Math.random() - 0.5) * 1.1, w.y + sin(a) * r, w.z + cos(a) * r, { kind: 2, col: [0.82, 0.96, 1.05], a: 0.8, size: 0.03 + 0.03 * Math.random(), life: 1.4, vz: -cos(a) * 0.4, g: 9.8, drag: 0.2, wet: wy }); } } // 물레방아: 올라간 물받이에서 물방울이 떨어집니다(연기처럼 보이는 김은 쓰지 않음)
-  updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); village.userData.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
+  updateLamps(real); updateCamera(real); updateAudio(real); updateSun(); sky.position.copy(camera.position); mountains.position.set(camera.position.x * 0.9, 0, camera.position.z * 0.9); meadow.lod(camera.position); trees.lod(camera.position); rocks.lod(camera.position); village.userData.lod(camera.position); trees.fall(dt, camera.position); pebbles.lod(camera.position); paving.lod(camera.position);
   // 그림자 지도는 shadowEvery 장에 한 번 새로 그립니다(1초에 30장 이하로 그릴 때는 2장 간격도 매번으로). 반사를 그릴 때는 새로 그리지 않습니다
   if (bakeWant && bakedOn && game.ready) bakeShadows();
   game.hurt = max(0, game.hurt - real * 1.4); const S = renderer.shadowMap; S.autoUpdate = S.needsUpdate = false; water.reflect(camera); S.needsUpdate = !bakedOn && sun.castShadow && (shadowEvery === 1 || (shadowEvery === 2 && cap && cap <= 30) || beat++ % shadowEvery === 0); post.render(game.hurt, cam.punch); overlay(real);
